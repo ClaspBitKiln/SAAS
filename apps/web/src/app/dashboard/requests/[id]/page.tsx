@@ -76,6 +76,7 @@ interface RequestDetail {
       offerIndex: number;
       reason: string;
       offerSnapshot?: Offer;
+      analogueApproved?: boolean;
     }>;
   } | null;
 }
