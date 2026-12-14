@@ -37,7 +37,7 @@ function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUn
       const prefix = text.slice(Math.max(0, (match.index ?? 0) - 32), match.index ?? 0);
       const rawUnit = match[2].toLowerCase().replace(/\s+/g, '');
       const explicitRunningMetres = /^(?:пог\.?м\.?|п\.?м\.?|мп)$/u.test(rawUnit);
-      const labelledQuantity = /(?:количеств[\p{L}]*|объем|объём|потребност[\p{L}]*|требуется|всего|заказано)\\s*[:=]?\\s*$/u.test(prefix);
+      const labelledQuantity = /(?:количеств[\p{L}]*|объем|объём|потребност[\p{L}]*|требуется|всего|заказано)\s*[:=]?\s*$/u.test(prefix);
       const acceptableMetres = classified.unit !== 'METER' || explicitRunningMetres || labelledQuantity || metreCount > 1;
       return { quantity: Number(match[1].replace(',', '.')), ...classified, index, acceptable: acceptableMetres };
     })
