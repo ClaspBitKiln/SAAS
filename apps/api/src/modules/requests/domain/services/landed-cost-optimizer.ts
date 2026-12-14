@@ -71,11 +71,11 @@ export class LandedCostOptimizer {
 
     const eligible = lines.map((line) => offers.filter((offer) =>
       offer.lineId === line.lineId &&
-      offer.technicalMatch === 'EXACT' &&
+      (offer.technicalMatch === 'EXACT' ||
+        (options.allowAnalogue === true && offer.technicalMatch === 'ANALOGUE' && offer.analogueApproved === true)) &&
       Number.isFinite(offer.unitPricePerKg) && offer.unitPricePerKg >= 0 &&
       Number.isFinite(offer.stockKg) && offer.stockKg >= line.quantityKg &&
-      Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0 &&
-      (options.allowAnalogue !== true || offer.technicalMatch !== 'ANALOGUE' || offer.analogueApproved === true),
+      Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0,
     ));
     if (eligible.some((items) => items.length === 0)) return [];
 
