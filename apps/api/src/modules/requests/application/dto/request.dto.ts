@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEmail,
   IsEnum,
@@ -100,6 +101,11 @@ export class RecordSupplierSelectionDto {
   @IsString()
   @Length(1, 1000)
   comment?: string;
+
+  @ApiPropertyOptional({ description: 'Explicit manager approval when selecting a technical analogue' })
+  @IsOptional()
+  @IsBoolean()
+  approveAnalogue?: boolean;
 }
 
 export class QuoteLineDto {
