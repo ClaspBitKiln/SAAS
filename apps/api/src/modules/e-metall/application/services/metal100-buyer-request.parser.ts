@@ -37,7 +37,7 @@ function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUn
       const prefix = text.slice(Math.max(0, (match.index ?? 0) - 32), match.index ?? 0);
       const rawUnit = match[2].toLowerCase().replace(/\s+/g, '');
       const explicitRunningMetres = /^(?:пог\.?м\.?|п\.?м\.?|мп)$/u.test(rawUnit);
-      const labelledQuantity = /(?:количеств\\w*|объем|объём|потребност\\w*|требуется|всего|заказано)\\s*[:=]?\\s*$/u.test(prefix);
+      const labelledQuantity = /(?:количеств[\p{L}]*|объем|объём|потребност[\p{L}]*|требуется|всего|заказано)\\s*[:=]?\\s*$/u.test(prefix);
       const acceptableMetres = classified.unit !== 'METER' || explicitRunningMetres || labelledQuantity || metreCount > 1;
       return { quantity: Number(match[1].replace(',', '.')), ...classified, index, acceptable: acceptableMetres };
     })
@@ -52,7 +52,7 @@ function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUn
 function extractLengthMm(text: string): number | undefined {
   const explicit = text.match(/(?:длина|дл\.?|мерная|немерная)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(мм|м)(?![\p{L}])/u);
   // Without a length label, only bare metres are accepted; "8 мм" is usually wall thickness.
-  const standalone = explicit ?? text.match(/(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*м(?![\p{L}])/u);
+  const standalone = explicit ?? text.match(/(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(м)(?![\p{L}])/u);
   if (!standalone) return undefined;
   const value = Number(standalone[1].replace(',', '.'));
   return value * (standalone[2] === 'м' ? 1000 : 1);
