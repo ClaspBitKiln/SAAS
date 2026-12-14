@@ -156,6 +156,29 @@ describe('Request entity', () => {
     expect(request.searchResult?.managerSelectionHistory).toHaveLength(1);
   });
 
+  it('preserves manager selection history when request lines are edited', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0 }],
+    });
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+    });
+
+    request.updateDetails({
+      lines: [{ rawLine: 'Лист 10мм 09Г2С', steelGrade: '09Г2С', thickness: '10' }],
+    });
+
+    expect(request.searchResult?.managerSelections).toEqual([]);
+    expect(request.searchResult?.managerSelectionHistory).toHaveLength(1);
+  });
+
   it('calculates profit and margin when quote is prepared', () => {
     const request = makeRequest();
     request.prepareQuote({
