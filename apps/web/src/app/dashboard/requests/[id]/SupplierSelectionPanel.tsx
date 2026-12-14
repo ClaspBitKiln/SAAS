@@ -25,6 +25,7 @@ interface SavedSelection {
   offerIndex: number;
   reason: string;
   offerSnapshot?: Offer;
+  analogueApproved?: boolean;
 }
 
 interface Props {
@@ -47,7 +48,7 @@ const reasons = [
 ];
 
 export function SupplierSelectionPanel({ requestId, lines, offers, selections, onSaved }: Props) {
-  const [choices, setChoices] = useState<Record<string, { offerIndex: string; reason: string; comment: string }>>({});
+  const [choices, setChoices] = useState<Record<string, { offerIndex: string; reason: string; comment: string; approveAnalogue: boolean }>>({});
   const [savingLine, setSavingLine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selectedByLine = useMemo(
@@ -66,6 +67,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
         offerIndex: Number(choice.offerIndex),
         reason: choice.reason,
         comment: choice.comment.trim() || undefined,
+        approveAnalogue: choice.approveAnalogue,
       });
       onSaved();
     } catch (caught) {
@@ -95,7 +97,9 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
             offerIndex: saved ? String(saved.offerIndex) : '',
             reason: saved?.reason ?? 'price',
             comment: '',
+            approveAnalogue: saved?.analogueApproved ?? false,
           };
+          const selectedOffer = candidates.find(({ offerIndex }) => String(offerIndex) === choice.offerIndex)?.offer;
 
           return (
             <div key={line.id} className="rounded-md border border-slate-800 p-4">
@@ -119,7 +123,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                       value={choice.offerIndex}
                       onChange={(event) => setChoices((current) => ({
                         ...current,
-                        [line.id]: { ...choice, offerIndex: event.target.value },
+                        [line.id]: { ...choice, offerIndex: event.target.value, approveAnalogue: false },
                       }))}
                       className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                     >
@@ -148,6 +152,20 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                       ))}
                     </select>
                   </label>
+                  {selectedOffer?.isAnalogue && (
+                    <label className="flex items-start gap-2 text-xs text-amber-300 md:col-span-2">
+                      <input
+                        type="checkbox"
+                        checked={choice.approveAnalogue}
+                        onChange={(event) => setChoices((current) => ({
+                          ...current,
+                          [line.id]: { ...choice, approveAnalogue: event.target.checked },
+                        }))}
+                        className="mt-0.5"
+                      />
+                      Подтверждаю выбор технического аналога и принимаю необходимость его согласования.
+                    </label>
+                  )}
                   {choice.reason === 'other' && (
                     <label className="text-xs text-slate-400 md:col-span-2">
                       Комментарий
@@ -167,7 +185,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                     <button
                       type="button"
                       onClick={() => void save(line)}
-                      disabled={!choice.offerIndex || savingLine === line.id}
+                      disabled={!choice.offerIndex || (selectedOffer?.isAnalogue === true && !choice.approveAnalogue) || savingLine === line.id}
                       className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
                     >
                       {savingLine === line.id ? 'Сохраняем…' : saved ? 'Обновить выбор' : 'Подтвердить выбор'}
