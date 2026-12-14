@@ -3,7 +3,7 @@
  * inventory, supplier pricing, or an offer source.
  */
 export type Metal100ProductKind = 'PIPE_SEAMLESS' | 'PIPE_ERW' | 'UNKNOWN';
-export type Metal100QuantityUnit = 'TONNE' | 'METER' | 'PIECE' | 'UNKNOWN';
+export type Metal100QuantityUnit = 'TONNE' | 'KG' | 'METER' | 'PIECE' | 'UNKNOWN';
 
 export interface Metal100ParsedRequestLine {
   sourceText: string;
