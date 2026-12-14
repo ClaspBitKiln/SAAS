@@ -8,7 +8,8 @@ type RequestEventName =
   | 'request.quoted'
   | 'request.proposal_downloaded'
   | 'request.proposal_sent'
-  | 'request.outcome_recorded';
+  | 'request.outcome_recorded'
+  | 'request.supplier_selected';
 
 export function makeRequestEvent(
   name: RequestEventName,
