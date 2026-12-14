@@ -27,12 +27,28 @@ describe('parseMetal100BuyerRequestLine', () => {
     expect(parsed.warnings.length).toBeGreaterThan(0);
   });
 
-  it('recognizes seamless pipe requests', () => {
+  it('recognizes seamless pipe requests and Cyrillic steel grades', () => {
     const parsed = parseMetal100BuyerRequestLine('Труба бесшовная 108x6 09Г2С');
 
     expect(parsed.productKind).toBe('PIPE_SEAMLESS');
     expect(parsed.outerDiameterMm).toBe(108);
     expect(parsed.wallThicknessMm).toBe(6);
     expect(parsed.steelGrade).toBe('09Г2С');
+  });
+
+  it('prefers the requested tonnage over the pipe cut length', () => {
+    const parsed = parseMetal100BuyerRequestLine('Труба электросварная 159х8, 12м, 5тн');
+
+    expect(parsed.quantity).toBe(5);
+    expect(parsed.quantityUnit).toBe('TONNE');
+    expect(parsed.lengthMm).toBe(12000);
+  });
+
+  it('recognizes piece quantity even when a length is also present', () => {
+    const parsed = parseMetal100BuyerRequestLine('Труба бесшовная 108х6 длина 6м, 24 шт');
+
+    expect(parsed.quantity).toBe(24);
+    expect(parsed.quantityUnit).toBe('PIECE');
+    expect(parsed.lengthMm).toBe(6000);
   });
 });
