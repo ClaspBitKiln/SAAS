@@ -57,12 +57,18 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
   );
 
   async function save(line: RequestLine) {
-    const choice = choices[line.id];
-    if (!choice || choice.offerIndex === '') return;
+    const saved = selectedByLine.get(line.id);
+    const choice = choices[line.id] ?? {
+      offerIndex: saved ? String(saved.offerIndex) : '',
+      reason: saved?.reason ?? 'price',
+      comment: '',
+      approveAnalogue: saved?.analogueApproved ?? false,
+    };
+    if (choice.offerIndex === '') return;
     setSavingLine(line.id);
     setError(null);
     try {
-      await apiAuthPost(`/requests/${requestId}/selection`, {
+      await apiAuthPost<unknown>(`/requests/${requestId}/selection`, {
         lineId: line.id,
         offerIndex: Number(choice.offerIndex),
         reason: choice.reason,
