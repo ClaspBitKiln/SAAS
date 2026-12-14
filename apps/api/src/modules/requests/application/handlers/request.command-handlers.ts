@@ -19,6 +19,7 @@ import {
   MarkProposalSentCommand,
   PrepareQuoteCommand,
   RecordRequestOutcomeCommand,
+  RecordSupplierSelectionCommand,
   SearchRequestCommand,
   UpdateRequestCommand,
 } from '../commands/request.commands';
@@ -175,6 +176,32 @@ export class RecordRequestOutcomeHandler implements ICommandHandler<RecordReques
     if (!request) throw new Error('Request not found');
 
     request.recordOutcome(cmd.outcome, cmd.reason, new Date());
+    await this.requestRepo.save(request);
+    request.pullEvents().forEach((event) => this.eventBus.publish(event));
+  }
+}
+
+@CommandHandler(RecordSupplierSelectionCommand)
+export class RecordSupplierSelectionHandler
+  implements ICommandHandler<RecordSupplierSelectionCommand>
+{
+  constructor(
+    @Inject(REQUEST_REPOSITORY) private readonly requestRepo: RequestRepository,
+    private readonly eventBus: EventBus,
+  ) {}
+
+  async execute(cmd: RecordSupplierSelectionCommand): Promise<void> {
+    const request = await this.requestRepo.findById(cmd.id, cmd.organizationId);
+    if (!request) throw new Error('Request not found');
+
+    request.recordSupplierSelection({
+      lineId: cmd.lineId,
+      offerIndex: cmd.offerIndex,
+      reason: cmd.reason,
+      comment: cmd.comment,
+      selectedByUserId: cmd.selectedByUserId,
+      selectedAt: new Date(),
+    });
     await this.requestRepo.save(request);
     request.pullEvents().forEach((event) => this.eventBus.publish(event));
   }
