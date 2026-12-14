@@ -13,7 +13,7 @@ describe('LandedCostOptimizer', () => {
   it('chooses the cheapest full cost, not the cheapest material price', () => {
     const optimizer = new LandedCostOptimizer();
     const result = optimizer.optimize([{ lineId: 'line-1', quantityKg: 1000 }], [
-      base({ id: 'cheap-material', unitPricePerKg: 90, freightPerTrip: 5000 }),
+      base({ id: 'cheap-material', unitPricePerKg: 90, freightPerTrip: 6000 }),
       base({ id: 'best-landed', warehouseId: 'wh-2', warehouseName: 'Склад 2', unitPricePerKg: 95, freightPerTrip: 500 }),
     ]);
     expect(result[0].allocations[0].offerId).toBe('best-landed');
