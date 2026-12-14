@@ -199,6 +199,7 @@ export class RecordSupplierSelectionHandler
       offerIndex: cmd.offerIndex,
       reason: cmd.reason,
       comment: cmd.comment,
+      approveAnalogue: cmd.approveAnalogue,
       selectedByUserId: cmd.selectedByUserId,
       selectedAt: new Date(),
     });
