@@ -226,7 +226,14 @@ export class Request extends AggregateRoot {
       if (input.lines.length === 0) throw new Error('Request: at least one line required');
       this._lines = input.lines.map((l, i) => RequestLine.create(newId(), i, l));
       this._status = RequestStatus.draft();
-      this._searchResult = null;
+      const selectionHistory = Array.isArray(this._searchResult?.managerSelectionHistory)
+        ? this._searchResult.managerSelectionHistory
+        : Array.isArray(this._searchResult?.managerSelections)
+          ? this._searchResult.managerSelections
+          : [];
+      this._searchResult = selectionHistory.length > 0
+        ? { managerSelections: [], managerSelectionHistory: selectionHistory }
+        : null;
       this.clearQuote();
     }
     this.touch();
@@ -302,6 +309,9 @@ export class Request extends AggregateRoot {
       throw new Error('Request selection: analogue requires explicit manager approval');
     }
     const matchedLineIndex = offerRecord.matchedLineIndex;
+    if (typeof matchedLineIndex !== 'number' && this._lines.length > 1) {
+      throw new Error('Request selection: offer cannot be safely assigned to a line');
+    }
     if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
       throw new Error('Request selection: offer belongs to another request line');
     }
