@@ -65,7 +65,7 @@ export function parseMetal100BuyerRequestLine(sourceText: string): Metal100Parse
   const wallThicknessMm = dimensions ? Number(dimensions[2].replace(',', '.')) : undefined;
   const lengthMm = extractLengthMm(text);
 
-  const gradeMatch = text.match(/(?<![\p{L}\d])(?:ст\.?\s*\d{1,2}(?:сп|пс|кп)\d?|\d{1,2}г\d{1,2}с|09г2с|10хснд|17г1с)(?![\p{L}\d])/u);
+  const gradeMatch = text.match(/(?<![\p{L}\d])(?:ст\.?\s*\d{1,2}(?:(?:сп|пс|кп)\d?)?|\d{1,2}г\d{1,2}с|09г2с|10хснд|17г1с)(?![\p{L}\d])/u);
   const gostMatch = text.match(/(?<![\p{L}\d])гост\s*\d{2,5}(?:-\d{2,4})?(?:\s*[-–]\s*\d+)?(?![\p{L}\d])/u);
   const quantity = quantityOf(text);
 
