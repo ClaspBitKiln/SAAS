@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RequireAuth } from '@/components/RequireAuth';
 import { apiAuthGet, apiAuthPost, apiAuthUpload } from '@/lib/api';
 import { ru } from '@/lib/ru';
+import { SupplierSelectionPanel } from './SupplierSelectionPanel';
 
 interface Offer {
   supplierName: string;
@@ -14,10 +15,13 @@ interface Offer {
   currency?: string;
   leadTimeDays?: number;
   inStock?: boolean;
+  isAnalogue?: boolean;
+  matchedLineIndex?: number;
 }
 
 interface RequestLine {
   id: string;
+  sortOrder: number;
   rawLine?: string | null;
   steelGrade?: string | null;
   gost?: string | null;
@@ -64,7 +68,16 @@ interface RequestDetail {
   outcomeAt: string | null;
   activity: RequestActivity[];
   lines: RequestLine[];
-  searchResult?: { offers?: Offer[]; status?: string } | null;
+  searchResult?: {
+    offers?: Offer[];
+    status?: string;
+    managerSelections?: Array<{
+      lineId: string;
+      offerIndex: number;
+      reason: string;
+      offerSnapshot?: Offer;
+    }>;
+  } | null;
 }
 
 interface CommercialLine {
@@ -668,6 +681,16 @@ export default function RequestDetailPage() {
               ))}
             </ul>
           </>
+        )}
+
+        {offers.length > 0 && request && (
+          <SupplierSelectionPanel
+            requestId={id}
+            lines={request.lines}
+            offers={offers}
+            selections={request.searchResult?.managerSelections ?? []}
+            onSaved={() => void load()}
+          />
         )}
 
         {request?.status === 'SEARCHED' && offers.length === 0 && (
