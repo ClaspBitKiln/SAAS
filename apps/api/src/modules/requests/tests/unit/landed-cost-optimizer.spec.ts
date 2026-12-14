@@ -38,6 +38,14 @@ describe('LandedCostOptimizer', () => {
     expect(result).toEqual([]);
   });
 
+  it('allows an analogue only when the option and explicit approval are both present', () => {
+    const optimizer = new LandedCostOptimizer();
+    const analogue = base({ id: 'analogue', technicalMatch: 'ANALOGUE', analogueApproved: true });
+    expect(optimizer.optimize([{ lineId: 'line-1', quantityKg: 1000 }], [analogue])).toEqual([]);
+    expect(optimizer.optimize([{ lineId: 'line-1', quantityKg: 1000 }], [analogue], { allowAnalogue: true })[0].allocations[0].offerId)
+      .toBe('analogue');
+  });
+
   it('counts multiple truck trips for a warehouse', () => {
     const result = new LandedCostOptimizer().optimize(
       [{ lineId: 'line-1', quantityKg: 45000 }],
