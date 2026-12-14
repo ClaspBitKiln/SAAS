@@ -58,11 +58,11 @@ export class LandedCostOptimizer {
     offers: LandedCostOffer[],
     options: { maxWarehouses?: number; allowAnalogue?: boolean } = {},
   ): LandedCostScenario[] {
-    if (!lines.length) throw new Error('Optimizer: at least one request line is required');
     const maxWarehouses = options.maxWarehouses ?? 3;
     if (!Number.isInteger(maxWarehouses) || maxWarehouses < 1 || maxWarehouses > 3) {
       throw new Error('Optimizer: maxWarehouses must be between 1 and 3');
     }
+    if (!lines.length) throw new Error('Optimizer: at least one request line is required');
     for (const line of lines) {
       if (!Number.isFinite(line.quantityKg) || line.quantityKg <= 0) {
         throw new Error(`Optimizer: invalid quantity for line ${line.lineId}`);
