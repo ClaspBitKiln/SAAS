@@ -14,6 +14,7 @@ import {
   MarkProposalSentHandler,
   PrepareQuoteHandler,
   RecordRequestOutcomeHandler,
+  RecordSupplierSelectionHandler,
   SearchRequestHandler,
   UpdateRequestHandler,
 } from './application/handlers/request.command-handlers';
@@ -40,6 +41,7 @@ import { SmtpProposalEmailSender } from './infrastructure/smtp-proposal-email.se
     MarkProposalDownloadedHandler,
     MarkProposalSentHandler,
     RecordRequestOutcomeHandler,
+    RecordSupplierSelectionHandler,
     SearchRequestHandler,
     GetRequestHandler,
     ListRequestsHandler,
