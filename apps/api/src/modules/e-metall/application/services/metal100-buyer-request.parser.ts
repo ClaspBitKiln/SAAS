@@ -5,49 +5,68 @@ import {
 } from '../dto/metal100-request.types';
 
 const normalize = (value: string): string =>
-  value.toLowerCase().replace(/ё/g, 'е').replace(/[×х]/g, 'x').replace(/\s+/g, ' ').trim();
+  value.toLowerCase().replace(/ё/g, 'е').replace(/[×х]/g, 'x').replace(/\\s+/g, ' ').trim();
 
 function productKindOf(text: string): Metal100ProductKind {
-  if (/бесшовн/.test(text)) return 'PIPE_SEAMLESS';
-  if (/электросварн|эл\.?\s*сварн|прямошовн|спиральношовн/.test(text)) return 'PIPE_ERW';
+  if (/(?:бесшовн|горячедеформированн|холоднодеформированн)/u.test(text)) return 'PIPE_SEAMLESS';
+  if (/(?:электросварн|эл\\.?\\s*сварн|прямошовн|спиральношовн|\\bэсв\\b)/u.test(text)) return 'PIPE_ERW';
   return 'UNKNOWN';
 }
 
 function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUnit } {
-  const matches = [...text.matchAll(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(тн\.?|тонн\w*|т\b|кг\b|пог\.?\s*м\b|м\b|метр\w*|шт\.?|штук\w*)/gi)];
-  // The final explicit quantity token is preferred: length commonly appears
-  // earlier in a pipe line (e.g. "12 м, 5 т").
-  const match = matches[matches.length - 1];
-  if (!match) return { unit: 'UNKNOWN' };
-  const raw = match[2].toLowerCase();
-  const unit: Metal100QuantityUnit = /^(тн\.?|тонн|т)$/.test(raw) ? 'TONNE'
-    : /^кг$/.test(raw) ? 'KG'
-    : /^(пог\.?\s*м|м|метр)/.test(raw) ? 'METER'
-    : /^(шт|штук)/.test(raw) ? 'PIECE' : 'UNKNOWN';
-  return { quantity: Number(match[1].replace(',', '.')), unit };
+  const pattern = /(?<![\\p{L}\\d])(\\d+(?:[.,]\\d+)?)\\s*(тн\\.?|тонн(?:а|ы|у|е)?|т|кг|килограмм\\w*|пог\\.?\\s*м\\.?|п\\.?\\s*м\\.?|мп|метр\\w*|м|шт\\.?|штук\\w*)(?![\\p{L}])/giu;
+  const matches = [...text.matchAll(pattern)];
+  if (matches.length === 0) return { unit: 'UNKNOWN' };
+
+  const classify = (raw: string): { unit: Metal100QuantityUnit; priority: number } => {
+    const unit = raw.toLowerCase().replace(/\\./g, '').replace(/\\s+/g, '');
+    if (/^(тн|тонн?а?|т)$/.test(unit)) return { unit: 'TONNE', priority: 4 };
+    if (/^(кг|килограмм\\w*)$/.test(unit)) return { unit: 'KG', priority: 4 };
+    if (/^(шт|штук\\w*)$/.test(unit)) return { unit: 'PIECE', priority: 3 };
+    if (/^(погм|пм|мп|метр\\w*|м)$/.test(unit)) return { unit: 'METER', priority: 2 };
+    return { unit: 'UNKNOWN', priority: 0 };
+  };
+
+  // Prefer a clearly countable order unit (tonnes/kg/pieces) over a pipe's
+  // cut length in metres. If several candidates share a unit, use the last.
+  const ranked = matches
+    .map((match, index) => {
+      const classified = classify(match[2]);
+      return { quantity: Number(match[1].replace(',', '.')), ...classified, index };
+    })
+    .filter((item) => item.unit !== 'UNKNOWN')
+    .sort((a, b) => b.priority - a.priority || b.index - a.index);
+  const selected = ranked[0];
+  return selected
+    ? { quantity: selected.quantity, unit: selected.unit }
+    : { unit: 'UNKNOWN' };
+}
+
+function extractLengthMm(text: string): number | undefined {
+  const explicit = text.match(/(?:длина|дл\\.?|мерная|немерная)\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(мм|м)(?![\\p{L}])/u);
+  const standalone = explicit ?? text.match(/(?<![\\p{L}\\d])(\\d+(?:[.,]\\d+)?)\\s*(мм|м)(?![\\p{L}])/u);
+  if (!standalone) return undefined;
+  const value = Number(standalone[1].replace(',', '.'));
+  return value * (standalone[2] === 'м' ? 1000 : 1);
 }
 
 /**
- * Conservative first-pass parser for pipe requests. It extracts only explicit
- * tokens; ambiguous grades, standards, analogues and inferred units are never
- * fabricated. LLM enrichment can be layered on top with field-level provenance.
+ * Conservative first-pass parser for Russian pipe requests. It extracts only
+ * explicit tokens; ambiguous grades, standards, analogues and inferred units
+ * are never fabricated. Confidence values are heuristic routing signals, not
+ * calibrated probabilities; production evaluation must calibrate them.
  */
 export function parseMetal100BuyerRequestLine(sourceText: string): Metal100ParsedRequestLine {
   const text = normalize(sourceText);
   const warnings: string[] = [];
   const productKind = productKindOf(text);
-  const dimensions = text.match(/(?:ду\s*)?(\d{2,4}(?:[.,]\d+)?)\s*x\s*(\d{1,2}(?:[.,]\d+)?)/i);
+  const dimensions = text.match(/(?:ду\\s*)?(\\d{2,4}(?:[.,]\\d+)?)\\s*x\\s*(\\d{1,2}(?:[.,]\\d+)?)/u);
   const outerDiameterMm = dimensions ? Number(dimensions[1].replace(',', '.')) : undefined;
   const wallThicknessMm = dimensions ? Number(dimensions[2].replace(',', '.')) : undefined;
+  const lengthMm = extractLengthMm(text);
 
-  const lengthMatch = text.match(/(?:длина|мерная|немерная)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(м|мм)\b/i)
-    ?? text.match(/\b(\d+(?:[.,]\d+)?)\s*(м|мм)\s*(?:длина)?\b/i);
-  const lengthMm = lengthMatch
-    ? Number(lengthMatch[1].replace(',', '.')) * (lengthMatch[2] === 'м' ? 1000 : 1)
-    : undefined;
-
-  const gradeMatch = text.match(/\b(ст\s*\d{1,2}(?:сп|пс|кп)?|ст\.?\s*\d{1,2}|\d{2}г\d{1,2}с|09г2с|10хснд|17г1с)\b/i);
-  const gostMatch = text.match(/\bгост\s*\d{2,5}(?:-\d{4})?(?:\s*[-–]\s*\d+)?\b/i);
+  const gradeMatch = text.match(/(?<![\\p{L}\\d])(?:ст\\.?\\s*\\d{1,2}(?:сп|пс|кп)\\d?|\\d{1,2}г\\d{1,2}с|09г2с|10хснд|17г1с)(?![\\p{L}\\d])/u);
+  const gostMatch = text.match(/(?<![\\p{L}\\d])гост\\s*\\d{2,5}(?:-\\d{2,4})?(?:\\s*[-–]\\s*\\d+)?(?![\\p{L}\\d])/u);
   const quantity = quantityOf(text);
 
   if (productKind === 'UNKNOWN') warnings.push('Не определён тип трубы: бесшовная или электросварная.');
@@ -62,8 +81,8 @@ export function parseMetal100BuyerRequestLine(sourceText: string): Metal100Parse
     ...(outerDiameterMm !== undefined ? { outerDiameterMm } : {}),
     ...(wallThicknessMm !== undefined ? { wallThicknessMm } : {}),
     ...(lengthMm !== undefined ? { lengthMm } : {}),
-    ...(gradeMatch ? { steelGrade: gradeMatch[1].replace(/\s+/g, '').toUpperCase() } : {}),
-    ...(gostMatch ? { gost: gostMatch[0].replace(/\s+/g, ' ').toUpperCase() } : {}),
+    ...(gradeMatch ? { steelGrade: gradeMatch[0].replace(/\\s+/g, '').toUpperCase() } : {}),
+    ...(gostMatch ? { gost: gostMatch[0].replace(/\\s+/g, ' ').toUpperCase() } : {}),
     ...(quantity.quantity !== undefined ? { quantity: quantity.quantity } : {}),
     quantityUnit: quantity.unit,
     confidence: {
