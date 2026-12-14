@@ -6,6 +6,7 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -64,6 +65,41 @@ export class UpdateRequestDto {
   @ValidateNested({ each: true })
   @Type(() => RequestLineDto)
   lines?: RequestLineDto[];
+}
+
+export enum ManagerSelectionReason {
+  PRICE = 'price',
+  AVAILABILITY = 'availability',
+  DELIVERY = 'delivery',
+  LEAD_TIME = 'lead_time',
+  PAYMENT_TERMS = 'payment_terms',
+  SUPPLIER_RELIABILITY = 'supplier_reliability',
+  TECHNICAL_FIT = 'technical_fit',
+  OTHER = 'other',
+}
+
+export class RecordSupplierSelectionDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  lineId!: string;
+
+  @ApiProperty({ minimum: 0, maximum: 10000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  offerIndex!: number;
+
+  @ApiProperty({ enum: Object.values(ManagerSelectionReason) })
+  @IsString()
+  @IsIn(Object.values(ManagerSelectionReason))
+  reason!: ManagerSelectionReason;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @Length(1, 1000)
+  comment?: string;
 }
 
 export class QuoteLineDto {
