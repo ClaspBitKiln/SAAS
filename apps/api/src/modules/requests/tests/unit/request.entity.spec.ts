@@ -51,6 +51,57 @@ describe('Request entity', () => {
     expect(request.status).toBe(RequestStatusEnum.SEARCHED);
   });
 
+  it('records a manager supplier choice with a reason against the selected request line', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [
+        { supplierName: 'Поставщик А', price: 78000, matchedLineIndex: 0 },
+        { supplierName: 'Поставщик Б', price: 75500, matchedLineIndex: 0 },
+      ],
+    });
+
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 1,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+    });
+
+    const selections = request.searchResult?.managerSelections as Array<Record<string, unknown>>;
+    expect(selections).toHaveLength(1);
+    expect(selections[0]).toMatchObject({
+      lineId,
+      offerIndex: 1,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: '2026-12-14T09:00:00.000Z',
+      offerSnapshot: { supplierName: 'Поставщик Б', price: 75500 },
+    });
+    expect(request.pullEvents().some((event) => event.eventName === 'request.supplier_selected')).toBe(true);
+  });
+
+  it('rejects a manager selection when the offer belongs to another request line', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик Б', matchedLineIndex: 4 }],
+    });
+
+    expect(() =>
+      request.recordSupplierSelection({
+        lineId,
+        offerIndex: 0,
+        reason: 'price',
+        selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+        selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+      }),
+    ).toThrow('belongs to another request line');
+  });
+
   it('calculates profit and margin when quote is prepared', () => {
     const request = makeRequest();
     request.prepareQuote({
