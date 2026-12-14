@@ -29,6 +29,7 @@ import {
   RequestResponseDto,
   SendProposalEmailDto,
   RecordRequestOutcomeDto,
+  RecordSupplierSelectionDto,
   UpdateRequestDto,
 } from '../../application/dto/request.dto';
 import {
@@ -37,6 +38,7 @@ import {
   MarkProposalSentCommand,
   PrepareQuoteCommand,
   RecordRequestOutcomeCommand,
+  RecordSupplierSelectionCommand,
   SearchRequestCommand,
   UpdateRequestCommand,
 } from '../../application/commands/request.commands';
@@ -329,6 +331,38 @@ export class RequestController {
     } catch (e) {
       if (e instanceof Error && e.message === 'Request not found') throw new NotFoundException(e.message);
       throw e;
+    }
+    return this.getOrFail(id, organizationId);
+  }
+
+  @Post(':id/selection')
+  @ApiOkResponse({ type: RequestResponseDto })
+  async recordSupplierSelection(
+    @CurrentUser() user: AccessTokenPayload,
+    @Param('id') id: string,
+    @Body() dto: RecordSupplierSelectionDto,
+  ): Promise<RequestResponseDto> {
+    const organizationId = requireOrganizationId(user);
+    try {
+      await this.commandBus.execute(
+        new RecordSupplierSelectionCommand(
+          id,
+          organizationId,
+          dto.lineId,
+          dto.offerIndex,
+          dto.reason,
+          dto.comment,
+          user.sub,
+        ),
+      );
+    } catch (error) {
+      if (error instanceof Error) {
+        if (error.message === 'Request not found') throw new NotFoundException(error.message);
+        if (error.message.startsWith('Request selection:')) {
+          throw new BadRequestException(error.message);
+        }
+      }
+      throw error;
     }
     return this.getOrFail(id, organizationId);
   }
