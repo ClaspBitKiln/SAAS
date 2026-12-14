@@ -14,11 +14,15 @@ function productKindOf(text: string): Metal100ProductKind {
 }
 
 function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUnit } {
-  const match = text.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(тн|тн\.|тонн\w*|т\b|кг\b|м\b|пог\.?\s*м\b|метр\w*|шт\.?|штук\w*)/i);
+  const matches = [...text.matchAll(/(?:^|\s)(\d+(?:[.,]\d+)?)\s*(тн\.?|тонн\w*|т\b|кг\b|пог\.?\s*м\b|м\b|метр\w*|шт\.?|штук\w*)/gi)];
+  // The final explicit quantity token is preferred: length commonly appears
+  // earlier in a pipe line (e.g. "12 м, 5 т").
+  const match = matches[matches.length - 1];
   if (!match) return { unit: 'UNKNOWN' };
   const raw = match[2].toLowerCase();
-  const unit: Metal100QuantityUnit = /^(тн|тн\.|тонн|т)$/.test(raw) ? 'TONNE'
-    : /^(м|пог\.?\s*м|метр)/.test(raw) ? 'METER'
+  const unit: Metal100QuantityUnit = /^(тн\.?|тонн|т)$/.test(raw) ? 'TONNE'
+    : /^кг$/.test(raw) ? 'KG'
+    : /^(пог\.?\s*м|м|метр)/.test(raw) ? 'METER'
     : /^(шт|штук)/.test(raw) ? 'PIECE' : 'UNKNOWN';
   return { quantity: Number(match[1].replace(',', '.')), unit };
 }
@@ -32,7 +36,6 @@ export function parseMetal100BuyerRequestLine(sourceText: string): Metal100Parse
   const text = normalize(sourceText);
   const warnings: string[] = [];
   const productKind = productKindOf(text);
-
   const dimensions = text.match(/(?:ду\s*)?(\d{2,4}(?:[.,]\d+)?)\s*x\s*(\d{1,2}(?:[.,]\d+)?)/i);
   const outerDiameterMm = dimensions ? Number(dimensions[1].replace(',', '.')) : undefined;
   const wallThicknessMm = dimensions ? Number(dimensions[2].replace(',', '.')) : undefined;
