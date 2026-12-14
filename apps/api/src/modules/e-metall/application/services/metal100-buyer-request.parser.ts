@@ -5,30 +5,30 @@ import {
 } from '../dto/metal100-request.types';
 
 const normalize = (value: string): string =>
-  value.toLowerCase().replace(/ё/g, 'е').replace(/[×х]/g, 'x').replace(/\\s+/g, ' ').trim();
+  value.toLowerCase().replace(/ё/g, 'е').replace(/[×х]/g, 'x').replace(/\s+/g, ' ').trim();
 
 function productKindOf(text: string): Metal100ProductKind {
   if (/(?:бесшовн|горячедеформированн|холоднодеформированн)/u.test(text)) return 'PIPE_SEAMLESS';
-  if (/(?:электросварн|эл\\.?\\s*сварн|прямошовн|спиральношовн|\\bэсв\\b)/u.test(text)) return 'PIPE_ERW';
+  if (/(?:электросварн|эл\.?\s*сварн|прямошовн|спиральношовн|(?<![\p{L}])эсв(?![\p{L}]))/u.test(text)) return 'PIPE_ERW';
   return 'UNKNOWN';
 }
 
 function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUnit } {
-  const pattern = /(?<![\\p{L}\\d])(\\d+(?:[.,]\\d+)?)\\s*(тн\\.?|тонн(?:а|ы|у|е)?|т|кг|килограмм\\w*|пог\\.?\\s*м\\.?|п\\.?\\s*м\\.?|мп|метр\\w*|м|шт\\.?|штук\\w*)(?![\\p{L}])/giu;
+  const pattern = /(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(тн\.?|тонн(?:а|ы|у|е)?|т|кг|килограмм(?:а|ов)?|пог\.?\s*м\.?|п\.?\s*м\.?|мп|метр(?:а|ов)?|м|шт\.?|штук(?:а|и)?)(?![\p{L}])/giu;
   const matches = [...text.matchAll(pattern)];
   if (matches.length === 0) return { unit: 'UNKNOWN' };
 
   const classify = (raw: string): { unit: Metal100QuantityUnit; priority: number } => {
-    const unit = raw.toLowerCase().replace(/\\./g, '').replace(/\\s+/g, '');
-    if (/^(тн|тонн?а?|т)$/.test(unit)) return { unit: 'TONNE', priority: 4 };
-    if (/^(кг|килограмм\\w*)$/.test(unit)) return { unit: 'KG', priority: 4 };
-    if (/^(шт|штук\\w*)$/.test(unit)) return { unit: 'PIECE', priority: 3 };
-    if (/^(погм|пм|мп|метр\\w*|м)$/.test(unit)) return { unit: 'METER', priority: 2 };
+    const unit = raw.toLowerCase().replace(/\./g, '').replace(/\s+/g, '');
+    if (/^(тн|тонн(?:а|ы|у|е)?|т)$/.test(unit)) return { unit: 'TONNE', priority: 4 };
+    if (/^(кг|килограмм(?:а|ов)?)$/.test(unit)) return { unit: 'KG', priority: 4 };
+    if (/^(шт|штук(?:а|и)?)$/.test(unit)) return { unit: 'PIECE', priority: 3 };
+    if (/^(погм|пм|мп|метр(?:а|ов)?|м)$/.test(unit)) return { unit: 'METER', priority: 2 };
     return { unit: 'UNKNOWN', priority: 0 };
   };
 
-  // Prefer a clearly countable order unit (tonnes/kg/pieces) over a pipe's
-  // cut length in metres. If several candidates share a unit, use the last.
+  // Prefer an order unit (tonnes/kg/pieces) over a pipe's cut length in metres.
+  // If several candidates share a unit, use the last explicit quantity token.
   const ranked = matches
     .map((match, index) => {
       const classified = classify(match[2]);
@@ -43,8 +43,8 @@ function quantityOf(text: string): { quantity?: number; unit: Metal100QuantityUn
 }
 
 function extractLengthMm(text: string): number | undefined {
-  const explicit = text.match(/(?:длина|дл\\.?|мерная|немерная)\\s*[:=]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(мм|м)(?![\\p{L}])/u);
-  const standalone = explicit ?? text.match(/(?<![\\p{L}\\d])(\\d+(?:[.,]\\d+)?)\\s*(мм|м)(?![\\p{L}])/u);
+  const explicit = text.match(/(?:длина|дл\.?|мерная|немерная)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(мм|м)(?![\p{L}])/u);
+  const standalone = explicit ?? text.match(/(?<![\p{L}\d])(\d+(?:[.,]\d+)?)\s*(мм|м)(?![\p{L}])/u);
   if (!standalone) return undefined;
   const value = Number(standalone[1].replace(',', '.'));
   return value * (standalone[2] === 'м' ? 1000 : 1);
@@ -60,13 +60,13 @@ export function parseMetal100BuyerRequestLine(sourceText: string): Metal100Parse
   const text = normalize(sourceText);
   const warnings: string[] = [];
   const productKind = productKindOf(text);
-  const dimensions = text.match(/(?:ду\\s*)?(\\d{2,4}(?:[.,]\\d+)?)\\s*x\\s*(\\d{1,2}(?:[.,]\\d+)?)/u);
+  const dimensions = text.match(/(?:ду\s*)?(\d{2,4}(?:[.,]\d+)?)\s*x\s*(\d{1,2}(?:[.,]\d+)?)/u);
   const outerDiameterMm = dimensions ? Number(dimensions[1].replace(',', '.')) : undefined;
   const wallThicknessMm = dimensions ? Number(dimensions[2].replace(',', '.')) : undefined;
   const lengthMm = extractLengthMm(text);
 
-  const gradeMatch = text.match(/(?<![\\p{L}\\d])(?:ст\\.?\\s*\\d{1,2}(?:сп|пс|кп)\\d?|\\d{1,2}г\\d{1,2}с|09г2с|10хснд|17г1с)(?![\\p{L}\\d])/u);
-  const gostMatch = text.match(/(?<![\\p{L}\\d])гост\\s*\\d{2,5}(?:-\\d{2,4})?(?:\\s*[-–]\\s*\\d+)?(?![\\p{L}\\d])/u);
+  const gradeMatch = text.match(/(?<![\p{L}\d])(?:ст\.?\s*\d{1,2}(?:сп|пс|кп)\d?|\d{1,2}г\d{1,2}с|09г2с|10хснд|17г1с)(?![\p{L}\d])/u);
+  const gostMatch = text.match(/(?<![\p{L}\d])гост\s*\d{2,5}(?:-\d{2,4})?(?:\s*[-–]\s*\d+)?(?![\p{L}\d])/u);
   const quantity = quantityOf(text);
 
   if (productKind === 'UNKNOWN') warnings.push('Не определён тип трубы: бесшовная или электросварная.');
@@ -81,8 +81,8 @@ export function parseMetal100BuyerRequestLine(sourceText: string): Metal100Parse
     ...(outerDiameterMm !== undefined ? { outerDiameterMm } : {}),
     ...(wallThicknessMm !== undefined ? { wallThicknessMm } : {}),
     ...(lengthMm !== undefined ? { lengthMm } : {}),
-    ...(gradeMatch ? { steelGrade: gradeMatch[0].replace(/\\s+/g, '').toUpperCase() } : {}),
-    ...(gostMatch ? { gost: gostMatch[0].replace(/\\s+/g, ' ').toUpperCase() } : {}),
+    ...(gradeMatch ? { steelGrade: gradeMatch[0].replace(/\s+/g, '').toUpperCase() } : {}),
+    ...(gostMatch ? { gost: gostMatch[0].replace(/\s+/g, ' ').toUpperCase() } : {}),
     ...(quantity.quantity !== undefined ? { quantity: quantity.quantity } : {}),
     quantityUnit: quantity.unit,
     confidence: {
