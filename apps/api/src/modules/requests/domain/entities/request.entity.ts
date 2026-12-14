@@ -234,7 +234,16 @@ export class Request extends AggregateRoot {
   }
 
   applySearchResult(result: Record<string, unknown>): void {
-    this._searchResult = result;
+    const previousHistory = Array.isArray(this._searchResult?.managerSelectionHistory)
+      ? this._searchResult.managerSelectionHistory
+      : Array.isArray(this._searchResult?.managerSelections)
+        ? this._searchResult.managerSelections
+        : [];
+    this._searchResult = {
+      ...result,
+      managerSelections: [],
+      managerSelectionHistory: previousHistory,
+    };
     this._status = RequestStatus.searched();
     this.touch();
     this.addEvent(makeRequestEvent('request.searched', this, {}));
@@ -245,6 +254,7 @@ export class Request extends AggregateRoot {
     offerIndex: number;
     reason: string;
     comment?: string | null;
+    approveAnalogue?: boolean;
     selectedByUserId: string;
     selectedAt: Date;
   }): void {
@@ -287,7 +297,11 @@ export class Request extends AggregateRoot {
     if (!offer || typeof offer !== 'object' || Array.isArray(offer)) {
       throw new Error('Request selection: selected offer is invalid');
     }
-    const matchedLineIndex = (offer as Record<string, unknown>).matchedLineIndex;
+    const offerRecord = offer as Record<string, unknown>;
+    if (offerRecord.isAnalogue === true && input.approveAnalogue !== true) {
+      throw new Error('Request selection: analogue requires explicit manager approval');
+    }
+    const matchedLineIndex = offerRecord.matchedLineIndex;
     if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
       throw new Error('Request selection: offer belongs to another request line');
     }
@@ -304,6 +318,7 @@ export class Request extends AggregateRoot {
       offerSnapshot: offer,
       reason,
       comment,
+      analogueApproved: offerRecord.isAnalogue === true ? input.approveAnalogue === true : false,
       selectedByUserId: input.selectedByUserId,
       selectedAt: input.selectedAt.toISOString(),
     };
