@@ -72,3 +72,15 @@ export class RecordRequestOutcomeCommand {
 export class SearchRequestCommand {
   constructor(readonly id: string, readonly organizationId: string) {}
 }
+
+export class RecordSupplierSelectionCommand {
+  constructor(
+    readonly id: string,
+    readonly organizationId: string,
+    readonly lineId: string,
+    readonly offerIndex: number,
+    readonly reason: string,
+    readonly comment: string | null | undefined,
+    readonly selectedByUserId: string,
+  ) {}
+}
