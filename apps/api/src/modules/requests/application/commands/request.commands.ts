@@ -81,6 +81,7 @@ export class RecordSupplierSelectionCommand {
     readonly offerIndex: number,
     readonly reason: string,
     readonly comment: string | null | undefined,
+    readonly approveAnalogue: boolean | undefined,
     readonly selectedByUserId: string,
   ) {}
 }
