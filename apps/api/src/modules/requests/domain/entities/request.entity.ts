@@ -240,6 +240,89 @@ export class Request extends AggregateRoot {
     this.addEvent(makeRequestEvent('request.searched', this, {}));
   }
 
+  recordSupplierSelection(input: {
+    lineId: string;
+    offerIndex: number;
+    reason: string;
+    comment?: string | null;
+    selectedByUserId: string;
+    selectedAt: Date;
+  }): void {
+    const line = this._lines.find((item) => item.id === input.lineId);
+    if (!line) throw new Error('Request selection: request line not found');
+    if (!Number.isInteger(input.offerIndex) || input.offerIndex < 0) {
+      throw new Error('Request selection: offer index is invalid');
+    }
+    const reason = input.reason.trim();
+    const allowedReasons = [
+      'price',
+      'availability',
+      'delivery',
+      'lead_time',
+      'payment_terms',
+      'supplier_reliability',
+      'technical_fit',
+      'other',
+    ];
+    if (!allowedReasons.includes(reason)) {
+      throw new Error('Request selection: reason is invalid');
+    }
+    const comment = input.comment?.trim() || null;
+    if (comment && comment.length > 1000) {
+      throw new Error('Request selection: comment must be at most 1000 chars');
+    }
+    if (!input.selectedByUserId.trim()) {
+      throw new Error('Request selection: manager identity is required');
+    }
+    if (Number.isNaN(input.selectedAt.getTime())) {
+      throw new Error('Request selection: selection date is invalid');
+    }
+
+    const current = this._searchResult ?? {};
+    const offers = Array.isArray(current.offers) ? current.offers : [];
+    if (input.offerIndex >= offers.length) {
+      throw new Error('Request selection: selected offer does not exist in current search results');
+    }
+    const offer = offers[input.offerIndex];
+    if (!offer || typeof offer !== 'object' || Array.isArray(offer)) {
+      throw new Error('Request selection: selected offer is invalid');
+    }
+    const matchedLineIndex = (offer as Record<string, unknown>).matchedLineIndex;
+    if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
+      throw new Error('Request selection: offer belongs to another request line');
+    }
+
+    const selections = Array.isArray(current.managerSelections)
+      ? current.managerSelections
+      : [];
+    const selection = {
+      lineId: input.lineId,
+      offerIndex: input.offerIndex,
+      offerSnapshot: offer,
+      reason,
+      comment,
+      selectedByUserId: input.selectedByUserId,
+      selectedAt: input.selectedAt.toISOString(),
+    };
+    this._searchResult = {
+      ...current,
+      managerSelections: [
+        ...selections.filter((entry) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+          return (entry as Record<string, unknown>).lineId !== input.lineId;
+        }),
+        selection,
+      ],
+    };
+    this.touch();
+    this.addEvent(makeRequestEvent('request.supplier_selected', this, {
+      lineId: input.lineId,
+      offerIndex: String(input.offerIndex),
+      reason,
+      selectedByUserId: input.selectedByUserId,
+    }));
+  }
+
   prepareQuote(input: {
     lines: QuoteLineInput[];
     currency: string;
