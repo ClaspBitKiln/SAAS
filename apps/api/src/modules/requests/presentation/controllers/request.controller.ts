@@ -352,6 +352,7 @@ export class RequestController {
           dto.offerIndex,
           dto.reason,
           dto.comment,
+          dto.approveAnalogue,
           user.sub,
         ),
       );
