@@ -295,6 +295,9 @@ export class Request extends AggregateRoot {
     const selections = Array.isArray(current.managerSelections)
       ? current.managerSelections
       : [];
+    const history = Array.isArray(current.managerSelectionHistory)
+      ? current.managerSelectionHistory
+      : [];
     const selection = {
       lineId: input.lineId,
       offerIndex: input.offerIndex,
@@ -313,6 +316,7 @@ export class Request extends AggregateRoot {
         }),
         selection,
       ],
+      managerSelectionHistory: [...history, selection],
     };
     this.touch();
     this.addEvent(makeRequestEvent('request.supplier_selected', this, {
