@@ -51,6 +51,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
     if (
       typeof offer.id !== 'string' ||
       typeof offer.supplierName !== 'string' ||
+      typeof offer.currency !== 'string' || !/^[A-Za-z]{3}$/.test(offer.currency) ||
       typeof offer.warehouseId !== 'string' ||
       typeof offer.warehouseName !== 'string' ||
       typeof offer.unitPricePerKg !== 'number' ||
@@ -68,6 +69,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
       id: offer.id,
       lineId: lines[index].lineId,
       supplierName: offer.supplierName,
+      currency: offer.currency.toUpperCase(),
       warehouseId: offer.warehouseId,
       warehouseName: offer.warehouseName,
       unitPricePerKg: offer.unitPricePerKg,
@@ -83,7 +85,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
   });
 
   if (structuredOffers.length === 0) {
-    return { status: 'INSUFFICIENT_DATA', reason: 'Нужны склад, цена за кг, запас в кг и грузоподъёмность машины.', scenarios: [] };
+    return { status: 'INSUFFICIENT_DATA', reason: 'Нужны склад, валюта, цена за кг, запас в кг и грузоподъёмность машины.', scenarios: [] };
   }
   const scenarios = new LandedCostOptimizer().optimize(
     lines.map((line) => ({ lineId: line.lineId, quantityKg: line.quantityKg as number })),
