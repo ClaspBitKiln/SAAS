@@ -12,6 +12,10 @@ interface Offer {
   inStock?: boolean;
   isAnalogue?: boolean;
   matchedLineIndex?: number;
+  warehouseName?: string;
+  stockKg?: number;
+  unitPricePerKg?: number;
+  technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
 }
 
 interface RequestLine {
@@ -26,6 +30,7 @@ interface SavedSelection {
   reason: string;
   offerSnapshot?: Offer;
   analogueApproved?: boolean;
+  allocations?: Array<{ offerIndex: number; quantityKg: number; offerSnapshot?: Offer; analogueApproved?: boolean }>;
 }
 
 interface Props {
@@ -48,7 +53,7 @@ const reasons = [
 ];
 
 export function SupplierSelectionPanel({ requestId, lines, offers, selections, onSaved }: Props) {
-  const [choices, setChoices] = useState<Record<string, { offerIndex: string; reason: string; comment: string; approveAnalogue: boolean }>>({});
+  const [choices, setChoices] = useState<Record<string, { offerIndex: string; reason: string; comment: string; approveAnalogue: boolean; splitQuantities: Record<string, string> }>>({});
   const [savingLine, setSavingLine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const selectedByLine = useMemo(
@@ -63,14 +68,19 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
       reason: saved?.reason ?? 'price',
       comment: '',
       approveAnalogue: saved?.analogueApproved ?? false,
+      splitQuantities: Object.fromEntries((saved?.allocations ?? []).map((item) => [String(item.offerIndex), String(item.quantityKg)])),
     };
-    if (choice.offerIndex === '') return;
+    const allocations = Object.entries(choice.splitQuantities)
+      .map(([offerIndex, quantity]) => ({ offerIndex: Number(offerIndex), quantityKg: Number(quantity) }))
+      .filter((item) => Number.isInteger(item.offerIndex) && Number.isFinite(item.quantityKg) && item.quantityKg > 0);
+    if (choice.offerIndex === '' && allocations.length === 0) return;
     setSavingLine(line.id);
     setError(null);
     try {
       await apiAuthPost<unknown>(`/requests/${requestId}/selection`, {
         lineId: line.id,
-        offerIndex: Number(choice.offerIndex),
+        offerIndex: allocations.length > 0 ? allocations[0].offerIndex : Number(choice.offerIndex),
+        allocations: allocations.length > 0 ? allocations : undefined,
         reason: choice.reason,
         comment: choice.comment.trim() || undefined,
         approveAnalogue: choice.approveAnalogue,
@@ -104,8 +114,13 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
             reason: saved?.reason ?? 'price',
             comment: '',
             approveAnalogue: saved?.analogueApproved ?? false,
+            splitQuantities: Object.fromEntries((saved?.allocations ?? []).map((item) => [String(item.offerIndex), String(item.quantityKg)])),
           };
           const selectedOffer = candidates.find(({ offerIndex }) => String(offerIndex) === choice.offerIndex)?.offer;
+          const splitHasAnalogue = candidates.some(({ offer, offerIndex }) =>
+            offer.isAnalogue === true && Number(choice.splitQuantities[String(offerIndex)] ?? 0) > 0,
+          );
+          const hasSplit = Object.values(choice.splitQuantities).some((value) => Number(value) > 0);
 
           return (
             <div key={line.id} className="rounded-md border border-slate-800 p-4">
@@ -143,6 +158,33 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                       ))}
                     </select>
                   </label>
+                  <div className="rounded border border-slate-800 p-3 md:col-span-2">
+                    <div className="text-xs font-medium text-slate-300">Распределить объём между поставщиками (кг)</div>
+                    <p className="mt-1 text-xs text-slate-500">Укажите количество из каждого подтверждённого остатка. Сумма должна равняться объёму позиции.</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {candidates.filter(({ offer }) => typeof offer.stockKg === 'number').map(({ offer, offerIndex }) => (
+                        <label key={offerIndex} className="text-xs text-slate-400">
+                          {offer.supplierName} · {offer.warehouseName ?? offer.region ?? 'Склад не указан'} · остаток {offer.stockKg} кг
+                          <input
+                            type="number"
+                            min="0"
+                            max={offer.stockKg}
+                            step="0.001"
+                            value={choice.splitQuantities[String(offerIndex)] ?? ''}
+                            onChange={(event) => setChoices((current) => ({
+                              ...current,
+                              [line.id]: {
+                                ...choice,
+                                splitQuantities: { ...choice.splitQuantities, [String(offerIndex)]: event.target.value },
+                              },
+                            }))}
+                            className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                            placeholder="0"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
                   <label className="text-xs text-slate-400">
                     Причина выбора
                     <select
@@ -158,7 +200,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                       ))}
                     </select>
                   </label>
-                  {selectedOffer?.isAnalogue && (
+                  {(selectedOffer?.isAnalogue || splitHasAnalogue) && (
                     <label className="flex items-start gap-2 text-xs text-amber-300 md:col-span-2">
                       <input
                         type="checkbox"
@@ -191,7 +233,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                     <button
                       type="button"
                       onClick={() => void save(line)}
-                      disabled={!choice.offerIndex || (selectedOffer?.isAnalogue === true && !choice.approveAnalogue) || savingLine === line.id}
+                      disabled={(!choice.offerIndex && !hasSplit) || ((selectedOffer?.isAnalogue === true || splitHasAnalogue) && !choice.approveAnalogue) || savingLine === line.id}
                       className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
                     >
                       {savingLine === line.id ? 'Сохраняем…' : saved ? 'Обновить выбор' : 'Подтвердить выбор'}
