@@ -84,6 +84,32 @@ interface RequestDetail {
       analogueApproved?: boolean;
       allocations?: Array<{ offerIndex: number; quantityKg: number; offerSnapshot?: Offer; analogueApproved?: boolean }>;
     }>;
+    landedCost?: {
+      status: 'READY' | 'INSUFFICIENT_DATA' | 'NO_COMPLETE_MATCH';
+      reason?: string;
+      scenarios?: Array<{
+        currency: string;
+        status: 'CONFIRMED' | 'PARTIAL';
+        materialCost: number;
+        confirmedLogisticsCost: number;
+        estimatedLogisticsCost: number;
+        totalCost: number | null;
+        costPerKg: number | null;
+        warehouseCount: number;
+        missingCostComponents: string[];
+        warehouses: Array<{
+          warehouseId: string;
+          warehouseName: string;
+          supplierNames: string[];
+          materialCost: number;
+          freightCost: number | null;
+          handlingCost: number | null;
+          trips: number;
+          weightKg: number;
+        }>;
+        allocations: Array<{ lineId: string; offerId: string; supplierName: string; quantityKg: number; materialCost: number }>;
+      }>;
+    };
   } | null;
 }
 
@@ -690,6 +716,61 @@ export default function RequestDetailPage() {
           </>
         )}
 
+        {request?.searchResult?.landedCost && (
+          <section className="mt-8 rounded-lg border border-slate-800 bg-slate-900 p-5">
+            <h2 className="font-medium">Расчёт полной стоимости поставки</h2>
+            {request.searchResult.landedCost.reason && (
+              <p className="mt-2 text-sm text-amber-300">{request.searchResult.landedCost.reason}</p>
+            )}
+            {(request.searchResult.landedCost.scenarios ?? []).length > 0 ? (
+              <div className="mt-4 space-y-3">
+                {request.searchResult.landedCost.scenarios!.slice(0, 5).map((scenario, index) => (
+                  <article key={index} className="rounded-md border border-slate-800 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-sm font-medium">Вариант {index + 1} · {scenario.warehouseCount} склад(а)</div>
+                      <span className={scenario.status === 'CONFIRMED' ? 'text-xs text-emerald-300' : 'text-xs text-amber-300'}>
+                        {scenario.status === 'CONFIRMED' ? 'Подтверждённые затраты' : 'Частичный расчёт'}
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+                      <div><span className="text-slate-500">Материал:</span> {money(scenario.materialCost, scenario.currency)}</div>
+                      <div><span className="text-slate-500">Подтверждённая логистика:</span> {money(scenario.confirmedLogisticsCost, scenario.currency)}</div>
+                      <div><span className="text-slate-500">Оценочная логистика:</span> {money(scenario.estimatedLogisticsCost, scenario.currency)}</div>
+                    </div>
+                    <div className="mt-2 text-sm font-semibold">
+                      Итого: {scenario.totalCost == null ? 'не подтверждено' : money(scenario.totalCost, scenario.currency)}
+                      {scenario.costPerKg != null ? ' · ' + money(scenario.costPerKg, scenario.currency) + '/кг' : ''}
+                    </div>
+                    {scenario.missingCostComponents.length > 0 && (
+                      <p className="mt-1 text-xs text-amber-300">Не хватает данных: {scenario.missingCostComponents.join(', ')}</p>
+                    )}
+                    <div className="mt-3 space-y-2">
+                      {scenario.warehouses.map((warehouse) => (
+                        <div key={warehouse.warehouseId} className="rounded bg-slate-950 p-3 text-xs">
+                          <div className="font-medium text-slate-200">{warehouse.warehouseName}</div>
+                          <div className="mt-1 text-slate-400">{warehouse.supplierNames.join(', ')} · {warehouse.weightKg.toLocaleString('ru-RU')} кг · {warehouse.trips} рейс(а)</div>
+                          <div className="mt-1 text-slate-500">
+                            Материал {money(warehouse.materialCost, scenario.currency)} · доставка {warehouse.freightCost == null ? 'неизвестна' : money(warehouse.freightCost, scenario.currency)} · обработка {warehouse.handlingCost == null ? 'неизвестна' : money(warehouse.handlingCost, scenario.currency)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 text-xs text-slate-400">
+                      Распределение: {scenario.allocations.map((allocation) => {
+                        const line = request.lines.find((item) => item.id === allocation.lineId);
+                        return (line?.rawLine ?? 'Позиция') + ' — ' + allocation.supplierName + ': ' + allocation.quantityKg.toLocaleString('ru-RU') + ' кг';
+                      }).join(' · ')}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : request.searchResult.landedCost.status === 'NO_COMPLETE_MATCH' ? (
+              <p className="mt-3 text-sm text-slate-400">Нет полного технически подходящего покрытия по остаткам.</p>
+            ) : (
+              <p className="mt-3 text-sm text-slate-400">Недостаточно структурированных данных поставщиков для расчёта.</p>
+            )}
+          </section>
+        )}
         {offers.length > 0 && request && (
           <SupplierSelectionPanel
             requestId={id}
