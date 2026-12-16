@@ -60,6 +60,18 @@ export class EMetallOfferDto {
   @ApiPropertyOptional() inStock?: boolean;
   @ApiPropertyOptional() isAnalogue?: boolean;
   @ApiPropertyOptional() matchedLineIndex?: number;
+  // Structured stock and logistics facts are optional; missing values stay unknown.
+  @ApiPropertyOptional() warehouseId?: string;
+  @ApiPropertyOptional() warehouseName?: string;
+  @ApiPropertyOptional() unitPricePerKg?: number;
+  @ApiPropertyOptional() stockKg?: number;
+  @ApiPropertyOptional() technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
+  @ApiPropertyOptional() analogueApproved?: boolean;
+  @ApiPropertyOptional() freightPerTrip?: number | null;
+  @ApiPropertyOptional() freightConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
+  @ApiPropertyOptional() truckCapacityKg?: number;
+  @ApiPropertyOptional() handlingCost?: number | null;
+  @ApiPropertyOptional() handlingConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
 }
 
 export class EMetallSearchResultDto {
