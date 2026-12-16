@@ -19,6 +19,7 @@ import {
 } from './application/handlers/request.command-handlers';
 import { GetRequestHandler, ListRequestsHandler } from './application/handlers/request.query-handlers';
 import { RequestParseService } from './application/services/request-parse.service';
+import { AiRfqParserService, OpenAiRfqProvider, RFQ_AI_PROVIDER } from './application/services/ai-rfq-parser.service';
 import {
   PROPOSAL_EMAIL_SENDER,
   ProposalEmailService,
@@ -32,6 +33,9 @@ import { SmtpProposalEmailSender } from './infrastructure/smtp-proposal-email.se
     PrismaService,
     { provide: REQUEST_REPOSITORY, useClass: PrismaRequestRepository },
     RequestParseService,
+    OpenAiRfqProvider,
+    { provide: RFQ_AI_PROVIDER, useExisting: OpenAiRfqProvider },
+    AiRfqParserService,
     ProposalEmailService,
     { provide: PROPOSAL_EMAIL_SENDER, useClass: SmtpProposalEmailSender },
     CreateRequestHandler,
