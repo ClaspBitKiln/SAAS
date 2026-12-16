@@ -274,6 +274,7 @@ export class RecordSupplierSelectionHandler
       approveAnalogue: cmd.approveAnalogue,
       selectedByUserId: cmd.selectedByUserId,
       selectedAt: new Date(),
+      allocations: cmd.allocations,
     });
     await this.requestRepo.save(request);
     request.pullEvents().forEach((event) => this.eventBus.publish(event));
