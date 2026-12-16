@@ -4,7 +4,7 @@ import { LandedCostOptimizer, LandedCostOffer } from '../../domain/services/land
 const base = (overrides: Partial<LandedCostOffer> = {}): LandedCostOffer => ({
   id: 'offer-1', lineId: 'line-1', supplierName: 'Поставщик А', currency: 'RUB',
   warehouseId: 'wh-1', warehouseName: 'Склад 1', unitPricePerKg: 100,
-  stockKg: 10000, technicalMatch: 'EXACT', freightPerTrip: 1000,
+  stockKg: 10000, stockConfidence: 'CONFIRMED', technicalMatch: 'EXACT', freightPerTrip: 1000,
   freightConfidence: 'CONFIRMED', truckCapacityKg: 20000,
   handlingCost: 200, handlingConfidence: 'CONFIRMED', ...overrides,
 });
