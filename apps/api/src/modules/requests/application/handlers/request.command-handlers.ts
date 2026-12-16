@@ -13,6 +13,7 @@ import { CreateTaskCommand } from '../../../tasks/application/commands/task.comm
 import { TaskTypeEnum } from '../../../tasks/domain/value-objects/task-enums';
 import { Request } from '../../domain/entities/request.entity';
 import { normalizeRfqLine } from '../services/rfq-line-normalizer';
+import { assessTechnicalMatch } from '../services/technical-match.service';
 import { REQUEST_REPOSITORY, RequestRepository } from '../../domain/repositories/request.repository';
 import {
   CreateRequestCommand,
@@ -208,7 +209,29 @@ export class SearchRequestHandler implements ICommandHandler<SearchRequestComman
       };
     });
     const result = await this.eMetall.search({ lines });
-    request.applySearchResult({ status: result.status, offers: result.offers, jobId: result.jobId ?? null });
+    const offers = result.offers.map((offer) => {
+      const index = Number.isInteger(offer.matchedLineIndex)
+        ? offer.matchedLineIndex
+        : lines.length === 1
+          ? 0
+          : undefined;
+      if (index === undefined || index < 0 || index >= lines.length) {
+        return {
+          ...offer,
+          matchAssessment: {
+            status: 'INCOMPLETE' as const,
+            reasons: ['Источник не связал предложение с конкретной строкой заявки.'],
+            missingFields: ['связь предложения со строкой заявки'],
+          },
+        };
+      }
+      return {
+        ...offer,
+        matchedLineIndex: index,
+        matchAssessment: assessTechnicalMatch(lines[index], offer, offer.isAnalogue === true),
+      };
+    });
+    request.applySearchResult({ status: result.status, offers, jobId: result.jobId ?? null });
     await this.requestRepo.save(request);
     request.pullEvents().forEach((e) => this.eventBus.publish(e));
   }
