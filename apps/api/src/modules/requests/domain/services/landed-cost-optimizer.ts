@@ -14,6 +14,7 @@ export interface LandedCostOffer {
   warehouseName: string;
   unitPricePerKg: number;
   stockKg: number;
+  stockConfidence: CostConfidence;
   technicalMatch: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
   analogueApproved?: boolean;
   freightPerTrip: number | null;
@@ -85,7 +86,7 @@ export class LandedCostOptimizer {
         (options.allowAnalogue === true && offer.technicalMatch === 'ANALOGUE' && offer.analogueApproved === true)) &&
       /^[A-Z]{3}$/.test(offer.currency) &&
       Number.isFinite(offer.unitPricePerKg) && offer.unitPricePerKg >= 0 &&
-      Number.isFinite(offer.stockKg) && offer.stockKg > 0 &&
+      Number.isFinite(offer.stockKg) && offer.stockKg > 0 && offer.stockConfidence === 'CONFIRMED' &&
       Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0 &&
       Boolean(offer.id) && Boolean(offer.warehouseId),
     ));
