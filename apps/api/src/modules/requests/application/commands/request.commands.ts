@@ -83,5 +83,6 @@ export class RecordSupplierSelectionCommand {
     readonly comment: string | null | undefined,
     readonly approveAnalogue: boolean | undefined,
     readonly selectedByUserId: string,
+    readonly allocations?: Array<{ offerIndex: number; quantityKg: number }>,
   ) {}
 }
