@@ -165,6 +165,7 @@ export class AiRfqParserService {
   }
 
   private assess(line: RequestLineDto): ParsedRequestLineDto {
+    // This is a deterministic completeness score, not a calibrated probability of correctness.
     const checks: Array<[keyof RequestLineDto, string]> = [
       ['productType', 'productType'],
       ['steelGrade', 'steelGrade'],
