@@ -131,6 +131,14 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                   Выбран: {saved.offerSnapshot?.supplierName ?? offers[saved.offerIndex]?.supplierName ?? 'Поставщик'}
                   {' · '}
                   {reasons.find((item) => item.value === saved.reason)?.label ?? saved.reason}
+                  {saved.allocations && saved.allocations.length > 1 && (
+                    <div className="mt-1 text-slate-400">
+                      Разбивка: {saved.allocations.map((item) =>
+                        (item.offerSnapshot?.supplierName ?? offers[item.offerIndex]?.supplierName ?? 'Поставщик') +
+                        ' — ' + item.quantityKg.toLocaleString('ru-RU') + ' кг',
+                      ).join(' · ')}
+                    </div>
+                  )}
                 </div>
               )}
               {candidates.length === 0 ? (
