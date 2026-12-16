@@ -14,6 +14,7 @@ interface Offer {
   matchedLineIndex?: number;
   warehouseName?: string;
   stockKg?: number;
+  stockConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
   unitPricePerKg?: number;
   technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
 }
@@ -162,9 +163,9 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                     <div className="text-xs font-medium text-slate-300">Распределить объём между поставщиками (кг)</div>
                     <p className="mt-1 text-xs text-slate-500">Укажите количество из каждого подтверждённого остатка. Сумма должна равняться объёму позиции.</p>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      {candidates.filter(({ offer }) => typeof offer.stockKg === 'number').map(({ offer, offerIndex }) => (
+                      {candidates.filter(({ offer }) => typeof offer.stockKg === 'number' && offer.stockConfidence === 'CONFIRMED').map(({ offer, offerIndex }) => (
                         <label key={offerIndex} className="text-xs text-slate-400">
-                          {offer.supplierName} · {offer.warehouseName ?? offer.region ?? 'Склад не указан'} · остаток {offer.stockKg} кг
+                          {offer.supplierName} · {offer.warehouseName ?? offer.region ?? 'Склад не указан'} · подтверждённый остаток {offer.stockKg} кг
                           <input
                             type="number"
                             min="0"
