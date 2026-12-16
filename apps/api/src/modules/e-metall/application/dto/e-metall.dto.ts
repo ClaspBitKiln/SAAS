@@ -60,6 +60,29 @@ export class EMetallOfferDto {
   @ApiPropertyOptional() inStock?: boolean;
   @ApiPropertyOptional() isAnalogue?: boolean;
   @ApiPropertyOptional() matchedLineIndex?: number;
+  @ApiPropertyOptional() productType?: string;
+  @ApiPropertyOptional() dimensions?: string;
+  @ApiPropertyOptional() steelGrade?: string;
+  @ApiPropertyOptional() gost?: string;
+  @ApiPropertyOptional() thickness?: string;
+  @ApiPropertyOptional() length?: string;
+  @ApiPropertyOptional() coating?: string;
+  @ApiPropertyOptional({ description: 'Supplier-reported stock quantity; never inferred from inStock' })
+  stockQuantity?: number;
+  @ApiPropertyOptional() stockUnit?: string;
+  @ApiPropertyOptional() sourceUrl?: string;
+  @ApiPropertyOptional() observedAt?: string;
+  @ApiPropertyOptional() confirmedAt?: string;
+  @ApiPropertyOptional() validUntil?: string;
+  @ApiPropertyOptional() priceUnit?: string;
+  @ApiPropertyOptional() vatBasis?: string;
+  @ApiPropertyOptional() confirmationType?: 'DIRECT_SUPPLIER' | 'LISTING' | 'HISTORICAL' | 'UNVERIFIED';
+  @ApiPropertyOptional()
+  matchAssessment?: {
+    status: 'EXACT' | 'ANALOGUE' | 'INCOMPLETE' | 'REJECTED';
+    reasons: string[];
+    missingFields: string[];
+  };
 }
 
 export class EMetallSearchResultDto {
