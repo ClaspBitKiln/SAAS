@@ -56,6 +56,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
       typeof offer.warehouseName !== 'string' ||
       typeof offer.unitPricePerKg !== 'number' ||
       typeof offer.stockKg !== 'number' ||
+      offer.stockConfidence !== 'CONFIRMED' ||
       typeof offer.truckCapacityKg !== 'number' ||
       !['EXACT', 'ANALOGUE', 'INCOMPATIBLE'].includes(String(offer.technicalMatch))
     ) return [];
@@ -74,6 +75,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
       warehouseName: offer.warehouseName,
       unitPricePerKg: offer.unitPricePerKg,
       stockKg: offer.stockKg,
+      stockConfidence: 'CONFIRMED',
       technicalMatch: offer.technicalMatch as LandedCostOffer['technicalMatch'],
       analogueApproved: offer.analogueApproved === true,
       freightPerTrip,
@@ -85,7 +87,7 @@ function buildLandedCostResult(request: Request, offers: Array<Record<string, un
   });
 
   if (structuredOffers.length === 0) {
-    return { status: 'INSUFFICIENT_DATA', reason: 'Нужны склад, валюта, цена за кг, запас в кг и грузоподъёмность машины.', scenarios: [] };
+    return { status: 'INSUFFICIENT_DATA', reason: 'Нужны склад, валюта, цена за кг, подтверждённый запас в кг и грузоподъёмность машины.', scenarios: [] };
   }
   const scenarios = new LandedCostOptimizer().optimize(
     lines.map((line) => ({ lineId: line.lineId, quantityKg: line.quantityKg as number })),
