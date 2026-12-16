@@ -20,6 +20,14 @@ describe('LandedCostOptimizer', () => {
     expect(result[0].totalCost).toBe(95700);
   });
 
+  it('excludes estimated or unknown stock quantities from confirmed allocation plans', () => {
+    const result = new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 1000 }],
+      [base({ stockConfidence: 'ESTIMATED' })],
+    );
+    expect(result).toEqual([]);
+  });
+
   it('does not compare supplier offers quoted in different currencies', () => {
     const result = new LandedCostOptimizer().optimize(
       [{ lineId: 'line-1', quantityKg: 1000 }],
