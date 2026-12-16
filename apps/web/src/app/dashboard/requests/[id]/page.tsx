@@ -762,6 +762,32 @@ export default function RequestDetailPage() {
                         return (line?.rawLine ?? 'Позиция') + ' — ' + allocation.supplierName + ': ' + allocation.quantityKg.toLocaleString('ru-RU') + ' кг';
                       }).join(' · ')}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const purchaseByLine = new Map<string, number>();
+                        scenario.allocations.forEach((allocation) => {
+                          purchaseByLine.set(
+                            allocation.lineId,
+                            (purchaseByLine.get(allocation.lineId) ?? 0) + allocation.materialCost,
+                          );
+                        });
+                        setCommercials((current) => {
+                          const next = { ...current };
+                          purchaseByLine.forEach((amount, lineId) => {
+                            next[lineId] = {
+                              purchaseAmount: amount.toFixed(2),
+                              saleAmount: next[lineId]?.saleAmount ?? '',
+                            };
+                          });
+                          return next;
+                        });
+                        setCurrency(scenario.currency);
+                      }}
+                      className="mt-3 rounded-md border border-blue-700 px-3 py-2 text-xs text-blue-200 hover:bg-blue-950"
+                    >
+                      Перенести закупочную стоимость в КП
+                    </button>
                   </article>
                 ))}
               </div>
