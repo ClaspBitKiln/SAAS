@@ -22,6 +22,11 @@ export interface LandedCostOffer {
   handlingConfidence: CostConfidence;
 }
 
+interface OfferAllocation {
+  offer: LandedCostOffer;
+  quantityKg: number;
+}
+
 export interface LandedCostScenario {
   status: 'CONFIRMED' | 'PARTIAL';
   warehouses: Array<{
@@ -47,10 +52,10 @@ export interface LandedCostScenario {
 }
 
 /**
- * Deterministic baseline optimizer. It assigns each RFQ line to one offer
- * (no quantity splitting yet), then compares complete 1-3 warehouse plans.
- * Missing freight/handling is never treated as zero and such plans are
- * returned as PARTIAL, never ranked as a confirmed cheapest plan.
+ * Deterministic baseline optimizer. A request line may be split across offers
+ * and warehouses, but an offer's stock is never exceeded. It compares
+ * complete 1-3 warehouse plans. Missing freight/handling is never treated as
+ * zero and such plans are returned as PARTIAL, never ranked as confirmed.
  */
 export class LandedCostOptimizer {
   optimize(
@@ -63,39 +68,47 @@ export class LandedCostOptimizer {
       throw new Error('Optimizer: maxWarehouses must be between 1 and 3');
     }
     if (!lines.length) throw new Error('Optimizer: at least one request line is required');
+    const lineIds = new Set<string>();
     for (const line of lines) {
       if (!Number.isFinite(line.quantityKg) || line.quantityKg <= 0) {
         throw new Error(`Optimizer: invalid quantity for line ${line.lineId}`);
       }
+      if (lineIds.has(line.lineId)) throw new Error(`Optimizer: duplicate line ${line.lineId}`);
+      lineIds.add(line.lineId);
     }
 
-    const eligible = lines.map((line) => offers.filter((offer) =>
+    const eligibleByLine = lines.map((line) => offers.filter((offer) =>
       offer.lineId === line.lineId &&
       (offer.technicalMatch === 'EXACT' ||
         (options.allowAnalogue === true && offer.technicalMatch === 'ANALOGUE' && offer.analogueApproved === true)) &&
       Number.isFinite(offer.unitPricePerKg) && offer.unitPricePerKg >= 0 &&
-      Number.isFinite(offer.stockKg) && offer.stockKg >= line.quantityKg &&
-      Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0,
+      Number.isFinite(offer.stockKg) && offer.stockKg > 0 &&
+      Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0 &&
+      Boolean(offer.id) && Boolean(offer.warehouseId),
     ));
-    if (eligible.some((items) => items.length === 0)) return [];
+    const linePlans = lines.map((line, index) => this.buildLinePlans(line, eligibleByLine[index]));
+    if (linePlans.some((plans) => plans.length === 0)) return [];
 
     const plans: LandedCostScenario[] = [];
-    const selected: LandedCostOffer[] = [];
-    const visit = (index: number): void => {
-      if (index < lines.length) {
-        for (const offer of eligible[index]) {
-          selected.push(offer);
-          visit(index + 1);
-          selected.pop();
+    const selected: OfferAllocation[] = [];
+    const maxScenarios = 5000;
+    const visit = (lineIndex: number): void => {
+      if (plans.length >= maxScenarios) return;
+      if (lineIndex < lines.length) {
+        for (const linePlan of linePlans[lineIndex]) {
+          selected.push(...linePlan);
+          visit(lineIndex + 1);
+          selected.splice(selected.length - linePlan.length, linePlan.length);
+          if (plans.length >= maxScenarios) break;
         }
         return;
       }
 
-      const byWarehouse = new Map<string, LandedCostOffer[]>();
-      for (const offer of selected) {
-        const bucket = byWarehouse.get(offer.warehouseId) ?? [];
-        bucket.push(offer);
-        byWarehouse.set(offer.warehouseId, bucket);
+      const byWarehouse = new Map<string, OfferAllocation[]>();
+      for (const allocation of selected) {
+        const bucket = byWarehouse.get(allocation.offer.warehouseId) ?? [];
+        bucket.push(allocation);
+        byWarehouse.set(allocation.offer.warehouseId, bucket);
       }
       if (byWarehouse.size > maxWarehouses) return;
 
@@ -109,43 +122,59 @@ export class LandedCostOptimizer {
       const allocations: LandedCostScenario['allocations'] = [];
 
       for (const [warehouseId, items] of byWarehouse) {
-        const weightKg = items.reduce((sum, item) => {
-          const line = lines.find((entry) => entry.lineId === item.lineId)!;
-          return sum + line.quantityKg;
-        }, 0);
-        const trips = items.length ? Math.ceil(weightKg / Math.min(...items.map((item) => item.truckCapacityKg))) : 0;
+        const weightKg = items.reduce((sum, item) => sum + item.quantityKg, 0);
+        const trips = Math.ceil(weightKg / Math.min(...items.map((item) => item.offer.truckCapacityKg)));
         const warehouseMaterial = items.reduce((sum, item) => {
-          const line = lines.find((entry) => entry.lineId === item.lineId)!;
-          const cost = line.quantityKg * item.unitPricePerKg;
-          allocations.push({ lineId: line.lineId, offerId: item.id, supplierName: item.supplierName, quantityKg: line.quantityKg, materialCost: cost });
+          const cost = item.quantityKg * item.offer.unitPricePerKg;
+          allocations.push({
+            lineId: item.offer.lineId,
+            offerId: item.offer.id,
+            supplierName: item.offer.supplierName,
+            quantityKg: item.quantityKg,
+            materialCost: cost,
+          });
           return sum + cost;
         }, 0);
         materialCost += warehouseMaterial;
         totalWeight += weightKg;
 
-        const freightKnown = items.every((item) => item.freightPerTrip !== null && item.freightConfidence === 'CONFIRMED');
-        const freightEstimated = !freightKnown && items.every((item) => item.freightPerTrip !== null && item.freightConfidence === 'ESTIMATED');
-        const freightPerTrip = items.every((item) => item.freightPerTrip !== null)
-          ? Math.max(...items.map((item) => item.freightPerTrip as number))
+        const freightKnown = items.every((item) =>
+          item.offer.freightPerTrip !== null && item.offer.freightConfidence === 'CONFIRMED');
+        const freightEstimated = !freightKnown && items.every((item) =>
+          item.offer.freightPerTrip !== null && item.offer.freightConfidence === 'ESTIMATED');
+        const freightPerTrip = items.every((item) => item.offer.freightPerTrip !== null)
+          ? Math.max(...items.map((item) => item.offer.freightPerTrip as number))
           : null;
         const freightCost = freightPerTrip === null ? null : freightPerTrip * trips;
-        if (freightCost === null) { missing.push(`freight:${warehouseId}`); allConfirmed = false; }
-        else if (freightKnown) confirmedLogisticsCost += freightCost;
-        else { estimatedLogisticsCost += freightCost; allConfirmed = false; }
+        if (freightCost === null) {
+          missing.push(`freight:${warehouseId}`);
+          allConfirmed = false;
+        } else if (freightKnown) confirmedLogisticsCost += freightCost;
+        else {
+          estimatedLogisticsCost += freightCost;
+          allConfirmed = false;
+        }
 
-        const handlingKnown = items.every((item) => item.handlingCost !== null && item.handlingConfidence === 'CONFIRMED');
-        const handlingEstimated = !handlingKnown && items.every((item) => item.handlingCost !== null && item.handlingConfidence === 'ESTIMATED');
-        const handlingCost = items.every((item) => item.handlingCost !== null)
-          ? items.reduce((sum, item) => sum + (item.handlingCost as number), 0)
+        const handlingKnown = items.every((item) =>
+          item.offer.handlingCost !== null && item.offer.handlingConfidence === 'CONFIRMED');
+        const handlingEstimated = !handlingKnown && items.every((item) =>
+          item.offer.handlingCost !== null && item.offer.handlingConfidence === 'ESTIMATED');
+        const handlingCost = items.every((item) => item.offer.handlingCost !== null)
+          ? items.reduce((sum, item) => sum + (item.offer.handlingCost as number), 0)
           : null;
-        if (handlingCost === null) { missing.push(`handling:${warehouseId}`); allConfirmed = false; }
-        else if (handlingKnown) confirmedLogisticsCost += handlingCost;
-        else { estimatedLogisticsCost += handlingCost; allConfirmed = false; }
+        if (handlingCost === null) {
+          missing.push(`handling:${warehouseId}`);
+          allConfirmed = false;
+        } else if (handlingKnown) confirmedLogisticsCost += handlingCost;
+        else {
+          estimatedLogisticsCost += handlingCost;
+          allConfirmed = false;
+        }
 
         warehouses.push({
           warehouseId,
-          warehouseName: items[0].warehouseName,
-          supplierNames: [...new Set(items.map((item) => item.supplierName))],
+          warehouseName: items[0].offer.warehouseName,
+          supplierNames: [...new Set(items.map((item) => item.offer.supplierName))],
           materialCost: warehouseMaterial,
           freightCost,
           freightConfidence: freightCost === null ? 'UNKNOWN' : freightKnown ? 'CONFIRMED' : freightEstimated ? 'ESTIMATED' : 'PARTIAL',
@@ -171,12 +200,65 @@ export class LandedCostOptimizer {
     };
     visit(0);
 
-    return plans.sort((a, b) => {
+    const unique = new Map<string, LandedCostScenario>();
+    for (const plan of plans) {
+      const key = plan.allocations
+        .map((item) => `${item.lineId}:${item.offerId}:${item.quantityKg.toFixed(6)}`)
+        .sort()
+        .join('|');
+      if (!unique.has(key)) unique.set(key, plan);
+    }
+    return [...unique.values()].sort((a, b) => {
       if (a.status !== b.status) return a.status === 'CONFIRMED' ? -1 : 1;
-      if (a.status === 'CONFIRMED' && b.status === 'CONFIRMED') return (a.totalCost ?? Infinity) - (b.totalCost ?? Infinity);
-      const aKnown = a.materialCost + a.confirmedLogisticsCost;
-      const bKnown = b.materialCost + b.confirmedLogisticsCost;
+      if (a.status === 'CONFIRMED' && b.status === 'CONFIRMED') {
+        return (a.totalCost ?? Infinity) - (b.totalCost ?? Infinity);
+      }
+      const aKnown = a.materialCost + a.confirmedLogisticsCost + a.estimatedLogisticsCost;
+      const bKnown = b.materialCost + b.confirmedLogisticsCost + b.estimatedLogisticsCost;
       return aKnown - bKnown;
     });
+  }
+
+  private buildLinePlans(line: LandedCostLine, offers: LandedCostOffer[]): OfferAllocation[][] {
+    const plans = new Map<string, OfferAllocation[]>();
+    const used = new Set<number>();
+    const ordered: LandedCostOffer[] = [];
+    const maxPermutations = 5000;
+    let permutations = 0;
+
+    const visit = (): void => {
+      if (permutations >= maxPermutations) return;
+      if (ordered.length === offers.length) {
+        permutations += 1;
+        let remaining = line.quantityKg;
+        const allocations: OfferAllocation[] = [];
+        for (const offer of ordered) {
+          if (remaining <= 0.000001) break;
+          const quantityKg = Math.min(remaining, offer.stockKg);
+          if (quantityKg > 0) allocations.push({ offer, quantityKg });
+          remaining -= quantityKg;
+        }
+        if (remaining > 0.000001) return;
+        const key = allocations
+          .map((item) => `${item.offer.id}:${item.quantityKg.toFixed(6)}`)
+          .sort()
+          .join('|');
+        if (key) plans.set(key, allocations);
+        return;
+      }
+      for (let index = 0; index < offers.length; index += 1) {
+        if (used.has(index)) continue;
+        used.add(index);
+        ordered.push(offers[index]);
+        visit();
+        ordered.pop();
+        used.delete(index);
+        if (permutations >= maxPermutations) break;
+      }
+    };
+
+    if (offers.length === 0) return [];
+    visit();
+    return [...plans.values()];
   }
 }
