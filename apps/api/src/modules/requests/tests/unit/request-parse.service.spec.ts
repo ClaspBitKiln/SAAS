@@ -49,7 +49,7 @@ describe('RequestParseService built-in parser', () => {
           reviewWarnings: [],
         },
       ],
-    } as AiRfqParserService;
+    } as unknown as AiRfqParserService;
     const aiService = new RequestParseService(
       new EMetallIntegrationService(new HttpEMetallApiClient()),
       aiParser,
