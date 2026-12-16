@@ -53,8 +53,13 @@ export class HttpEMetallApiClient implements EMetallApiClient {
       if (!res.ok) {
         return { ...notConfigured, status: 'ERROR' } as T;
       }
-      const data = (await res.json()) as T;
-      return { ...data, status: 'OK' };
+      const data = (await res.json()) as Partial<T> | null;
+      // A successful HTTP response does not mean the provider completed the operation.
+      // Preserve the provider's application-level status and reject malformed payloads.
+      if (!data || typeof data.status !== 'string') {
+        return { ...notConfigured, status: 'ERROR' } as T;
+      }
+      return data as T;
     } catch {
       return { ...notConfigured, status: 'ERROR' } as T;
     }
