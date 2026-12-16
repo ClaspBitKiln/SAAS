@@ -16,6 +16,23 @@ export function loadEMetallConfig(): EMetallConfig {
   };
 }
 
+function isValidEMetallBaseUrl(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl);
+    const isLocalHttp =
+      url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !isLocalHttp) return false;
+    if (url.hostname.endsWith('.example') || url.hostname === 'example.com') return false;
+    return Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isEMetallConfigured(config: EMetallConfig): boolean {
-  return config.enabled && config.apiKey.length > 0;
+  return (
+    config.enabled &&
+    config.apiKey.trim().length > 0 &&
+    isValidEMetallBaseUrl(config.baseUrl)
+  );
 }
