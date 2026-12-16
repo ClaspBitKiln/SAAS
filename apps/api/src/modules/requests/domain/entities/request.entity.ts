@@ -344,7 +344,7 @@ export class Request extends AggregateRoot {
         throw new Error('Request selection: offer belongs to another request line');
       }
       if (isSplit) {
-        if (typeof offerRecord.stockKg !== 'number' || !Number.isFinite(offerRecord.stockKg)) {
+        if (offerRecord.stockConfidence !== 'CONFIRMED' || typeof offerRecord.stockKg !== 'number' || !Number.isFinite(offerRecord.stockKg)) {
           throw new Error('Request selection: split allocation requires confirmed stock quantity in kg');
         }
         if (allocation.quantityKg > offerRecord.stockKg) {
