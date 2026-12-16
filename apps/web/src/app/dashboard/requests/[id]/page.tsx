@@ -20,6 +20,7 @@ interface Offer {
   warehouseId?: string;
   warehouseName?: string;
   stockKg?: number;
+  stockConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
   unitPricePerKg?: number;
   technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
 }
