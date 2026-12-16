@@ -20,6 +20,19 @@ describe('LandedCostOptimizer', () => {
     expect(result[0].totalCost).toBe(95700);
   });
 
+  it('does not compare supplier offers quoted in different currencies', () => {
+    const result = new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 1000 }],
+      [
+        base({ id: 'rub-offer', currency: 'RUB' }),
+        base({ id: 'usd-offer', currency: 'USD' }),
+      ],
+    );
+    expect(result.every((scenario) => scenario.currency === 'RUB' || scenario.currency === 'USD')).toBe(true);
+    expect(result).toHaveLength(2);
+    expect(result.map((scenario) => scenario.allocations[0].offerId)).toEqual(['rub-offer', 'usd-offer']);
+  });
+
   it('does not treat unknown freight as zero or label a partial plan confirmed', () => {
     const result = new LandedCostOptimizer().optimize(
       [{ lineId: 'line-1', quantityKg: 1000 }],
