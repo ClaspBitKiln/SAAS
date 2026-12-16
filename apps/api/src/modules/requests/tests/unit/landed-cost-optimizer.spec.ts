@@ -88,6 +88,21 @@ describe('LandedCostOptimizer', () => {
     expect(result).toEqual([]);
   });
 
+  it('rejects a split that would require more than three warehouses', () => {
+    const offers = [1, 2, 3, 4].map((number) =>
+      base({
+        id: `supplier-${number}`,
+        warehouseId: `wh-${number}`,
+        warehouseName: `Склад ${number}`,
+        stockKg: 2500,
+      }),
+    );
+    expect(new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 10000 }],
+      offers,
+    )).toEqual([]);
+  });
+
   it('limits normal scenarios to at most three warehouses', () => {
     expect(() => new LandedCostOptimizer().optimize([], [], { maxWarehouses: 4 }))
       .toThrow('maxWarehouses must be between 1 and 3');
