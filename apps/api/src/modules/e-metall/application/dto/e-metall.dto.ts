@@ -52,6 +52,7 @@ export class EMetallSearchRequestDto {
 }
 
 export class EMetallOfferDto {
+  @ApiPropertyOptional() id?: string;
   @ApiProperty() supplierName!: string;
   @ApiPropertyOptional() region?: string;
   @ApiPropertyOptional() price?: number;
