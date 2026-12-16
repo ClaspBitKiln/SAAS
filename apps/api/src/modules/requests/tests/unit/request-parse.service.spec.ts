@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import ExcelJS from 'exceljs';
 import { RequestParseService } from '../../application/services/request-parse.service';
+import { AiRfqParserService } from '../../application/services/ai-rfq-parser.service';
 import { EMetallIntegrationService } from '../../../e-metall/application/services/e-metall-integration.service';
 import { HttpEMetallApiClient } from '../../../e-metall/infrastructure/e-metall-api.client';
 
@@ -33,6 +34,34 @@ describe('RequestParseService built-in parser', () => {
   const service = new RequestParseService(
     new EMetallIntegrationService(new HttpEMetallApiClient()),
   );
+
+  it('uses AI extraction before legacy parsers when configured', async () => {
+    const aiParser = {
+      parse: async () => [
+        {
+          rawLine: 'Труба бесшовная 57х3,5 Ст20 — 2 т',
+          productType: 'Труба бесшовная',
+          steelGrade: 'Ст20',
+          dimensions: '57х3,5',
+          quantity: '2',
+          unit: 'т',
+          recognitionConfidence: 100,
+          reviewWarnings: [],
+        },
+      ],
+    } as AiRfqParserService;
+    const aiService = new RequestParseService(
+      new EMetallIntegrationService(new HttpEMetallApiClient()),
+      aiParser,
+    );
+
+    const result = await aiService.parseRawText(
+      'Труба бесшовная 57х3,5 Ст20 — 2 т',
+    );
+
+    expect(result.parser).toBe('ai');
+    expect(result.lines[0].productType).toBe('Труба бесшовная');
+  });
 
   it('splits multiline text into raw lines', async () => {
     const result = await service.parseRawText('Лист 10мм\nТруба 57х3.5');
