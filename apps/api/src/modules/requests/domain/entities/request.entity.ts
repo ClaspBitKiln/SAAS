@@ -20,9 +20,9 @@ function round(value: number): number {
 
 function quantityInKg(quantity: string | null, unit: string | null): number | null {
   if (!quantity || !unit) return null;
-  const parsed = Number(quantity.trim().replace(/\\s/g, '').replace(',', '.'));
+  const parsed = Number(quantity.trim().replace(/\s/g, '').replace(',', '.'));
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
-  const normalized = unit.trim().toLowerCase().replace(/\\./g, '');
+  const normalized = unit.trim().toLowerCase().replace(/\./g, '');
   if (['кг', 'kg', 'kgs'].includes(normalized)) return parsed;
   if (['т', 'тн', 'тонна', 'тонны', 'тонн', 't', 'ton', 'tons'].includes(normalized)) return parsed * 1000;
   return null;
