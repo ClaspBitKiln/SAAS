@@ -144,7 +144,7 @@ export function SupplierSelectionPanel({ requestId, lines, offers, selections, o
                       value={choice.offerIndex}
                       onChange={(event) => setChoices((current) => ({
                         ...current,
-                        [line.id]: { ...choice, offerIndex: event.target.value, approveAnalogue: false },
+                        [line.id]: { ...choice, offerIndex: event.target.value, approveAnalogue: false, splitQuantities: {} },
                       }))}
                       className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                     >
