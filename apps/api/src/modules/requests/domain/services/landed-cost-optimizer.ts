@@ -9,6 +9,7 @@ export interface LandedCostOffer {
   id: string;
   lineId: string;
   supplierName: string;
+  currency: string;
   warehouseId: string;
   warehouseName: string;
   unitPricePerKg: number;
@@ -28,6 +29,7 @@ interface OfferAllocation {
 }
 
 export interface LandedCostScenario {
+  currency: string;
   status: 'CONFIRMED' | 'PARTIAL';
   warehouses: Array<{
     warehouseId: string;
@@ -81,6 +83,7 @@ export class LandedCostOptimizer {
       offer.lineId === line.lineId &&
       (offer.technicalMatch === 'EXACT' ||
         (options.allowAnalogue === true && offer.technicalMatch === 'ANALOGUE' && offer.analogueApproved === true)) &&
+      /^[A-Z]{3}$/.test(offer.currency) &&
       Number.isFinite(offer.unitPricePerKg) && offer.unitPricePerKg >= 0 &&
       Number.isFinite(offer.stockKg) && offer.stockKg > 0 &&
       Number.isFinite(offer.truckCapacityKg) && offer.truckCapacityKg > 0 &&
@@ -104,6 +107,9 @@ export class LandedCostOptimizer {
         return;
       }
 
+      const currencies = new Set(selected.map((item) => item.offer.currency));
+      if (currencies.size !== 1) return;
+      const currency = selected[0].offer.currency;
       const byWarehouse = new Map<string, OfferAllocation[]>();
       for (const allocation of selected) {
         const bucket = byWarehouse.get(allocation.offer.warehouseId) ?? [];
@@ -186,6 +192,7 @@ export class LandedCostOptimizer {
       }
 
       plans.push({
+        currency,
         status: allConfirmed ? 'CONFIRMED' : 'PARTIAL',
         warehouses,
         materialCost,
