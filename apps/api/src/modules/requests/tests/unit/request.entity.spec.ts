@@ -94,8 +94,8 @@ describe('Request entity', () => {
     request.applySearchResult({
       status: 'OK',
       offers: [
-        { supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 6000 },
-        { supplierName: 'Поставщик Б', matchedLineIndex: 0, stockKg: 5000 },
+        { supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 6000, stockConfidence: 'CONFIRMED' },
+        { supplierName: 'Поставщик Б', matchedLineIndex: 0, stockKg: 5000, stockConfidence: 'CONFIRMED' },
       ],
     });
 
@@ -128,7 +128,7 @@ describe('Request entity', () => {
     const lineId = request.lines[0].id;
     request.applySearchResult({
       status: 'OK',
-      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 10000 }],
+      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 10000, stockConfidence: 'CONFIRMED' }],
     });
 
     expect(() => request.recordSupplierSelection({
