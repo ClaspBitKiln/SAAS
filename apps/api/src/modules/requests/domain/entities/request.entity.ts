@@ -18,6 +18,16 @@ function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function quantityInKg(quantity: string | null, unit: string | null): number | null {
+  if (!quantity || !unit) return null;
+  const parsed = Number(quantity.trim().replace(/\\s/g, '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  const normalized = unit.trim().toLowerCase().replace(/\\./g, '');
+  if (['кг', 'kg', 'kgs'].includes(normalized)) return parsed;
+  if (['т', 'тн', 'тонна', 'тонны', 'тонн', 't', 'ton', 'tons'].includes(normalized)) return parsed * 1000;
+  return null;
+}
+
 export interface QuoteLineInput {
   lineId: string;
   purchaseAmount: number;
@@ -264,6 +274,7 @@ export class Request extends AggregateRoot {
     approveAnalogue?: boolean;
     selectedByUserId: string;
     selectedAt: Date;
+    allocations?: Array<{ offerIndex: number; quantityKg: number }>;
   }): void {
     const line = this._lines.find((item) => item.id === input.lineId);
     if (!line) throw new Error('Request selection: request line not found');
@@ -297,25 +308,62 @@ export class Request extends AggregateRoot {
 
     const current = this._searchResult ?? {};
     const offers = Array.isArray(current.offers) ? current.offers : [];
-    if (input.offerIndex >= offers.length) {
-      throw new Error('Request selection: selected offer does not exist in current search results');
+    const isSplit = Array.isArray(input.allocations) && input.allocations.length > 0;
+    const requestedQuantityKg = isSplit ? quantityInKg(line.quantity, line.unit) : null;
+    if (isSplit && requestedQuantityKg === null) {
+      throw new Error('Request selection: split allocation requires a request quantity in kg or tonnes');
     }
-    const offer = offers[input.offerIndex];
-    if (!offer || typeof offer !== 'object' || Array.isArray(offer)) {
-      throw new Error('Request selection: selected offer is invalid');
-    }
-    const offerRecord = offer as Record<string, unknown>;
-    if (offerRecord.isAnalogue === true && input.approveAnalogue !== true) {
-      throw new Error('Request selection: analogue requires explicit manager approval');
-    }
-    const matchedLineIndex = offerRecord.matchedLineIndex;
-    if (typeof matchedLineIndex !== 'number' && this._lines.length > 1) {
-      throw new Error('Request selection: offer cannot be safely assigned to a line');
-    }
-    if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
-      throw new Error('Request selection: offer belongs to another request line');
+    const allocationInputs = isSplit
+      ? input.allocations!
+      : [{ offerIndex: input.offerIndex, quantityKg: 0 }];
+    if (isSplit && new Set(allocationInputs.map((item) => item.offerIndex)).size !== allocationInputs.length) {
+      throw new Error('Request selection: duplicate offer in split allocation');
     }
 
+    let allocatedQuantityKg = 0;
+    const allocationSnapshots = allocationInputs.map((allocation) => {
+      if (!Number.isInteger(allocation.offerIndex) || allocation.offerIndex < 0 || allocation.offerIndex >= offers.length) {
+        throw new Error('Request selection: selected offer does not exist in current search results');
+      }
+      if (isSplit && (!Number.isFinite(allocation.quantityKg) || allocation.quantityKg <= 0)) {
+        throw new Error('Request selection: allocated quantity must be positive');
+      }
+      const offer = offers[allocation.offerIndex];
+      if (!offer || typeof offer !== 'object' || Array.isArray(offer)) {
+        throw new Error('Request selection: selected offer is invalid');
+      }
+      const offerRecord = offer as Record<string, unknown>;
+      if (offerRecord.isAnalogue === true && input.approveAnalogue !== true) {
+        throw new Error('Request selection: analogue requires explicit manager approval');
+      }
+      const matchedLineIndex = offerRecord.matchedLineIndex;
+      if (typeof matchedLineIndex !== 'number' && this._lines.length > 1) {
+        throw new Error('Request selection: offer cannot be safely assigned to a line');
+      }
+      if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
+        throw new Error('Request selection: offer belongs to another request line');
+      }
+      if (isSplit) {
+        if (typeof offerRecord.stockKg !== 'number' || !Number.isFinite(offerRecord.stockKg)) {
+          throw new Error('Request selection: split allocation requires confirmed stock quantity in kg');
+        }
+        if (allocation.quantityKg > offerRecord.stockKg) {
+          throw new Error('Request selection: allocated quantity exceeds supplier stock');
+        }
+        allocatedQuantityKg += allocation.quantityKg;
+      }
+      return {
+        offerIndex: allocation.offerIndex,
+        quantityKg: isSplit ? allocation.quantityKg : undefined,
+        offerSnapshot: offer,
+        analogueApproved: offerRecord.isAnalogue === true ? input.approveAnalogue === true : false,
+      };
+    });
+    if (isSplit && Math.abs(allocatedQuantityKg - (requestedQuantityKg as number)) > 0.000001) {
+      throw new Error('Request selection: split quantities must equal the full request line quantity');
+    }
+    const primaryAllocation = allocationSnapshots[0];
+    const primaryOffer = offers[primaryAllocation.offerIndex];
     const selections = Array.isArray(current.managerSelections)
       ? current.managerSelections
       : [];
@@ -324,11 +372,12 @@ export class Request extends AggregateRoot {
       : [];
     const selection = {
       lineId: input.lineId,
-      offerIndex: input.offerIndex,
-      offerSnapshot: offer,
+      offerIndex: primaryAllocation.offerIndex,
+      offerSnapshot: primaryOffer,
+      allocations: isSplit ? allocationSnapshots : undefined,
       reason,
       comment,
-      analogueApproved: offerRecord.isAnalogue === true ? input.approveAnalogue === true : false,
+      analogueApproved: allocationSnapshots.some((item) => item.analogueApproved),
       selectedByUserId: input.selectedByUserId,
       selectedAt: input.selectedAt.toISOString(),
     };
@@ -346,7 +395,8 @@ export class Request extends AggregateRoot {
     this.touch();
     this.addEvent(makeRequestEvent('request.supplier_selected', this, {
       lineId: input.lineId,
-      offerIndex: String(input.offerIndex),
+      offerIndex: String(primaryAllocation.offerIndex),
+      allocationCount: String(allocationSnapshots.length),
       reason,
       selectedByUserId: input.selectedByUserId,
     }));
