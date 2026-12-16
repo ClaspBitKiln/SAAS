@@ -28,6 +28,28 @@ function normalizeText(value?: string | null): string | undefined {
     .trim() || undefined;
 }
 
+function compareProductType(requested?: string | null, offered?: string | null): ValueComparison {
+  const wanted = normalizeText(requested);
+  const actual = normalizeText(offered);
+  if (!wanted || !actual) return 'UNKNOWN';
+  if (wanted === actual) return 'EQUAL';
+
+  const pipePattern = /труб/iu;
+  const isWantedPipe = pipePattern.test(wanted);
+  const isActualPipe = pipePattern.test(actual);
+  if (!isWantedPipe || !isActualPipe) return 'DIFFERENT';
+
+  const subtype = (value: string): 'SEAMLESS' | 'WELDED' | 'UNSPECIFIED' => {
+    if (/бесшов|горячедеформ|холоднодеформ|теплодеформ/iu.test(value)) return 'SEAMLESS';
+    if (/электросвар|прямошов|спиралешов|сварн/iu.test(value)) return 'WELDED';
+    return 'UNSPECIFIED';
+  };
+  const wantedSubtype = subtype(wanted);
+  const actualSubtype = subtype(actual);
+  if (wantedSubtype === 'UNSPECIFIED' || actualSubtype === 'UNSPECIFIED') return 'UNKNOWN';
+  return wantedSubtype === actualSubtype ? 'EQUAL' : 'DIFFERENT';
+}
+
 function parseNumericSpec(value: string): { values: number[]; unit: 'mm' | 'cm' | 'm' | null } | undefined {
   const normalized = value
     .normalize('NFKC')
@@ -62,7 +84,6 @@ function compareValue(requested?: string | null, offered?: string | null): Value
     return 'DIFFERENT';
   }
 
-  // Never infer a unit when only one side supplies it.
   if (wantedSpec.unit !== actualSpec.unit && (wantedSpec.unit === null || actualSpec.unit === null)) {
     return 'UNKNOWN';
   }
@@ -88,10 +109,6 @@ const FIELD_LABELS: Array<[keyof TechnicalMatchInput, string]> = [
   ['coating', 'покрытие'],
 ];
 
-/**
- * Deterministic technical gate. It only compares explicitly requested fields;
- * it never infers missing values, tolerances or grade substitutions.
- */
 export function assessTechnicalMatch(
   requested: TechnicalMatchInput,
   offered: TechnicalMatchInput,
@@ -100,11 +117,9 @@ export function assessTechnicalMatch(
   const reasons: string[] = [];
   const missingFields: string[] = [];
   const requestedFields = FIELD_LABELS.filter(([field]) => Boolean(normalizeText(requested[field])));
-
-  // A product family plus at least one additional technical attribute is the
-  // minimum evidence required to call a result exact.
   const hasProductFamily = Boolean(normalizeText(requested.productType));
   const hasAdditionalSpec = requestedFields.some(([field]) => field !== 'productType');
+
   if (!hasProductFamily || !hasAdditionalSpec) {
     return {
       status: 'INCOMPLETE',
@@ -123,10 +138,13 @@ export function assessTechnicalMatch(
       continue;
     }
 
-    const comparison = compareValue(requested[field], actual);
+    const comparison = field === 'productType'
+      ? compareProductType(requested.productType, offered.productType)
+      : compareValue(requested[field], actual);
+
     if (comparison === 'UNKNOWN') {
       missingFields.push(label);
-      reasons.push(`Не удалось проверить ${label}: единицы измерения или формат значения неоднозначны.`);
+      reasons.push(`Не удалось проверить ${label}: описание или единицы измерения неоднозначны.`);
     } else if (comparison === 'DIFFERENT') {
       reasons.push(`Несовпадение: ${label} (заявка: «${requested[field]}», предложение: «${actual}»)`);
     }
@@ -135,14 +153,12 @@ export function assessTechnicalMatch(
   if (reasons.some((reason) => reason.startsWith('Несовпадение:'))) {
     return { status: 'REJECTED', reasons, missingFields };
   }
-
   if (missingFields.length > 0) {
     if (sourceMarksAnalogue) {
       reasons.push('Источник пометил предложение как аналог, но технических данных недостаточно для проверки.');
     }
     return { status: 'INCOMPLETE', reasons, missingFields };
   }
-
   if (sourceMarksAnalogue) {
     return {
       status: 'ANALOGUE',
@@ -150,6 +166,5 @@ export function assessTechnicalMatch(
       missingFields: [],
     };
   }
-
   return { status: 'EXACT', reasons: [], missingFields: [] };
 }
