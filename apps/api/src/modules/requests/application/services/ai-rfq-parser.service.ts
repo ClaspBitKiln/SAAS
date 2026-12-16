@@ -103,13 +103,17 @@ export class OpenAiRfqProvider implements RfqAiProvider {
 
     const payload = (await response.json()) as {
       output_text?: string;
+      output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
       status?: string;
       error?: { message?: string };
     };
-    if (payload.status === 'incomplete' || !payload.output_text) {
+    const outputText = payload.output_text ?? payload.output
+      ?.flatMap((item) => item.content ?? [])
+      .find((item) => item.type === 'output_text' && typeof item.text === 'string')?.text;
+    if (payload.status === 'incomplete' || !outputText) {
       throw new Error(payload.error?.message || 'AI response is incomplete');
     }
-    return JSON.parse(payload.output_text) as unknown;
+    return JSON.parse(outputText) as unknown;
   }
 }
 
