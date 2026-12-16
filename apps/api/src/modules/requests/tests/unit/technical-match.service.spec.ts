@@ -18,6 +18,30 @@ describe('assessTechnicalMatch', () => {
     }).status).toBe('EXACT');
   });
 
+  it('compares explicit metric units after conversion', () => {
+    expect(assessTechnicalMatch(
+      { productType: 'Труба бесшовная', dimensions: '5.7 x 0.35 cm', steelGrade: 'Ст20' },
+      { productType: 'Труба бесшовная', dimensions: '57 x 3.5 мм', steelGrade: 'Ст20' },
+    ).status).toBe('EXACT');
+  });
+
+  it('does not infer units when only one side specifies them', () => {
+    const result = assessTechnicalMatch(
+      { productType: 'Труба бесшовная', dimensions: '57 x 3.5', steelGrade: 'Ст20' },
+      { productType: 'Труба бесшовная', dimensions: '57 x 3.5 мм', steelGrade: 'Ст20' },
+    );
+    expect(result.status).toBe('INCOMPLETE');
+    expect(result.missingFields).toContain('размеры');
+  });
+
+  it('does not call an under-specified request an exact match', () => {
+    const result = assessTechnicalMatch(
+      { productType: 'Труба бесшовная' },
+      { productType: 'Труба бесшовная' },
+    );
+    expect(result.status).toBe('INCOMPLETE');
+  });
+
   it('rejects a different manufacturing method even when dimensions match', () => {
     const result = assessTechnicalMatch(request, {
       productType: 'Труба электросварная',
