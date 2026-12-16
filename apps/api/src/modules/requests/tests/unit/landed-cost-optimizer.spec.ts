@@ -41,6 +41,20 @@ describe('LandedCostOptimizer', () => {
     expect(result.map((scenario) => scenario.allocations[0].offerId)).toEqual(['rub-offer', 'usd-offer']);
   });
 
+  it('considers every supplier even when the offer list is large', () => {
+    const offers = Array.from({ length: 8 }, (_, index) =>
+      base({
+        id: `offer-${index}`,
+        unitPricePerKg: index === 7 ? 80 : 100 + index,
+      }),
+    );
+    const result = new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 1000 }],
+      offers,
+    );
+    expect(result[0].allocations[0].offerId).toBe('offer-7');
+  });
+
   it('does not treat unknown freight as zero or label a partial plan confirmed', () => {
     const result = new LandedCostOptimizer().optimize(
       [{ lineId: 'line-1', quantityKg: 1000 }],
