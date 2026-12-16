@@ -55,6 +55,39 @@ describe('LandedCostOptimizer', () => {
     expect(result[0].warehouses[0].freightCost).toBe(3000);
   });
 
+  it('splits one request line across suppliers when neither stock covers the full quantity', () => {
+    const result = new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 10000 }],
+      [
+        base({ id: 'supplier-a', stockKg: 6000, unitPricePerKg: 100 }),
+        base({
+          id: 'supplier-b',
+          supplierName: 'Поставщик Б',
+          warehouseId: 'wh-2',
+          warehouseName: 'Склад 2',
+          stockKg: 5000,
+          unitPricePerKg: 105,
+        }),
+      ],
+    );
+    expect(result.length).toBeGreaterThan(0);
+    expect(result[0].allocations).toHaveLength(2);
+    expect(result[0].allocations.reduce((sum, item) => sum + item.quantityKg, 0)).toBe(10000);
+    expect(result[0].allocations.map((item) => item.quantityKg).sort((a, b) => a - b)).toEqual([4000, 6000]);
+    expect(result[0].warehouseCount).toBe(2);
+  });
+
+  it('does not create a split plan when combined stock is insufficient', () => {
+    const result = new LandedCostOptimizer().optimize(
+      [{ lineId: 'line-1', quantityKg: 10000 }],
+      [
+        base({ id: 'supplier-a', stockKg: 4000 }),
+        base({ id: 'supplier-b', warehouseId: 'wh-2', stockKg: 5000 }),
+      ],
+    );
+    expect(result).toEqual([]);
+  });
+
   it('limits normal scenarios to at most three warehouses', () => {
     expect(() => new LandedCostOptimizer().optimize([], [], { maxWarehouses: 4 }))
       .toThrow('maxWarehouses must be between 1 and 3');
