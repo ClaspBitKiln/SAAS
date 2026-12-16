@@ -12,6 +12,7 @@ import { EMetallIntegrationService } from '../../../e-metall/application/service
 import { CreateTaskCommand } from '../../../tasks/application/commands/task.commands';
 import { TaskTypeEnum } from '../../../tasks/domain/value-objects/task-enums';
 import { Request } from '../../domain/entities/request.entity';
+import { normalizeRfqLine } from '../services/rfq-line-normalizer';
 import { REQUEST_REPOSITORY, RequestRepository } from '../../domain/repositories/request.repository';
 import {
   CreateRequestCommand,
@@ -191,18 +192,21 @@ export class SearchRequestHandler implements ICommandHandler<SearchRequestComman
   async execute(cmd: SearchRequestCommand): Promise<void> {
     const request = await this.requestRepo.findById(cmd.id, cmd.organizationId);
     if (!request) throw new Error('Request not found');
-    const lines = request.lines.map((l) => ({
-      gost: l.gost ?? undefined,
-      steelGrade: l.steelGrade ?? undefined,
-      productType: l.productType ?? undefined,
-      dimensions: l.dimensions ?? undefined,
-      length: l.length ?? undefined,
-      thickness: l.thickness ?? undefined,
-      coating: l.coating ?? undefined,
-      quantity: l.quantity ?? undefined,
-      unit: l.unit ?? undefined,
-      rawLine: l.rawLine ?? undefined,
-    }));
+    const lines = request.lines.map((line) => {
+      const normalized = normalizeRfqLine(line);
+      return {
+        gost: normalized.gost ?? undefined,
+        steelGrade: normalized.steelGrade ?? undefined,
+        productType: normalized.productType ?? undefined,
+        dimensions: normalized.dimensions ?? undefined,
+        length: normalized.length ?? undefined,
+        thickness: normalized.thickness ?? undefined,
+        coating: normalized.coating ?? undefined,
+        quantity: normalized.quantity ?? undefined,
+        unit: normalized.unit ?? undefined,
+        rawLine: normalized.rawLine ?? undefined,
+      };
+    });
     const result = await this.eMetall.search({ lines });
     request.applySearchResult({ status: result.status, offers: result.offers, jobId: result.jobId ?? null });
     await this.requestRepo.save(request);
