@@ -229,44 +229,55 @@ export class LandedCostOptimizer {
 
   private buildLinePlans(line: LandedCostLine, offers: LandedCostOffer[]): OfferAllocation[][] {
     const plans = new Map<string, OfferAllocation[]>();
-    const used = new Set<number>();
-    const ordered: LandedCostOffer[] = [];
-    const maxPermutations = 5000;
-    let permutations = 0;
+    const maxPermutationsPerStartingOffer = 500;
 
-    const visit = (): void => {
-      if (permutations >= maxPermutations) return;
-      if (ordered.length === offers.length) {
-        permutations += 1;
-        let remaining = line.quantityKg;
-        const allocations: OfferAllocation[] = [];
-        for (const offer of ordered) {
-          if (remaining <= 0.000001) break;
-          const quantityKg = Math.min(remaining, offer.stockKg);
-          if (quantityKg > 0) allocations.push({ offer, quantityKg });
-          remaining -= quantityKg;
-        }
-        if (remaining > 0.000001) return;
-        const key = allocations
-          .map((item) => `${item.offer.id}:${item.quantityKg.toFixed(6)}`)
-          .sort()
-          .join('|');
-        if (key) plans.set(key, allocations);
-        return;
+    const recordPlan = (ordered: LandedCostOffer[]): void => {
+      let remaining = line.quantityKg;
+      const allocations: OfferAllocation[] = [];
+      for (const offer of ordered) {
+        if (remaining <= 0.000001) break;
+        const quantityKg = Math.min(remaining, offer.stockKg);
+        if (quantityKg > 0) allocations.push({ offer, quantityKg });
+        remaining -= quantityKg;
       }
-      for (let index = 0; index < offers.length; index += 1) {
-        if (used.has(index)) continue;
-        used.add(index);
-        ordered.push(offers[index]);
-        visit();
-        ordered.pop();
-        used.delete(index);
-        if (permutations >= maxPermutations) break;
-      }
+      if (remaining > 0.000001) return;
+      const key = allocations
+        .map((item) => `${item.offer.id}:${item.quantityKg.toFixed(6)}`)
+        .sort()
+        .join('|');
+      if (key) plans.set(key, allocations);
     };
 
     if (offers.length === 0) return [];
-    visit();
+    for (let firstIndex = 0; firstIndex < offers.length; firstIndex += 1) {
+      const used = new Set<number>([firstIndex]);
+      const ordered = [offers[firstIndex]];
+      let permutationsForFirst = 0;
+
+      const visit = (): void => {
+        if (permutationsForFirst >= maxPermutationsPerStartingOffer) return;
+        if (ordered.length === offers.length) {
+          permutationsForFirst += 1;
+          recordPlan(ordered);
+          return;
+        }
+        for (let index = 0; index < offers.length; index += 1) {
+          if (used.has(index)) continue;
+          used.add(index);
+          ordered.push(offers[index]);
+          visit();
+          ordered.pop();
+          used.delete(index);
+          if (permutationsForFirst >= maxPermutationsPerStartingOffer) break;
+        }
+      };
+      if (offers.length === 1) {
+        permutationsForFirst = 1;
+        recordPlan(ordered);
+      } else {
+        visit();
+      }
+    }
     return [...plans.values()];
   }
 }
