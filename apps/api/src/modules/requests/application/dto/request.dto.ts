@@ -79,6 +79,21 @@ export enum ManagerSelectionReason {
   OTHER = 'other',
 }
 
+export class SupplierAllocationDto {
+  @ApiProperty({ minimum: 0, maximum: 10000 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  offerIndex!: number;
+
+  @ApiProperty({ minimum: 0.000001 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.000001)
+  quantityKg!: number;
+}
+
 export class RecordSupplierSelectionDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -101,6 +116,13 @@ export class RecordSupplierSelectionDto {
   @IsString()
   @Length(1, 1000)
   comment?: string;
+
+  @ApiPropertyOptional({ type: [SupplierAllocationDto], description: 'Optional split allocation of the line quantity across supplier offers' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SupplierAllocationDto)
+  allocations?: SupplierAllocationDto[];
 
   @ApiPropertyOptional({ description: 'Explicit manager approval when selecting a technical analogue' })
   @IsOptional()
