@@ -354,6 +354,7 @@ export class RequestController {
           dto.comment,
           dto.approveAnalogue,
           user.sub,
+          dto.allocations,
         ),
       );
     } catch (error) {
