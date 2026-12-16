@@ -60,7 +60,7 @@ function normalizeUnit(value?: string | null): string | undefined {
  * Conservative normalization for search keys. Original rawLine is never changed;
  * missing values remain missing and product qualifiers (e.g. seamless/ERW) are preserved.
  */
-export function normalizeRfqLine<T extends RfqLineInput>(line: T): T {
+export function normalizeRfqLine(line: RfqLineInput): RfqLineInput {
   return {
     ...line,
     gost: normalizeStandard(line.gost) ?? null,
