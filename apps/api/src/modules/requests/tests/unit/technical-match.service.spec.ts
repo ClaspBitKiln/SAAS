@@ -18,6 +18,22 @@ describe('assessTechnicalMatch', () => {
     }).status).toBe('EXACT');
   });
 
+  it('matches equivalent seamless pipe descriptions', () => {
+    expect(assessTechnicalMatch(
+      { ...request, productType: 'Труба бесшовная' },
+      { ...request, productType: 'Бесшовная стальная труба' },
+    ).status).toBe('EXACT');
+  });
+
+  it('does not treat a generic pipe description as proof of seamless manufacture', () => {
+    const result = assessTechnicalMatch(
+      { ...request, productType: 'Труба бесшовная' },
+      { ...request, productType: 'Труба стальная' },
+    );
+    expect(result.status).toBe('INCOMPLETE');
+    expect(result.missingFields).toContain('тип/способ изготовления');
+  });
+
   it('compares explicit metric units after conversion', () => {
     expect(assessTechnicalMatch(
       { productType: 'Труба бесшовная', dimensions: '5.7 x 0.35 cm', steelGrade: 'Ст20' },
