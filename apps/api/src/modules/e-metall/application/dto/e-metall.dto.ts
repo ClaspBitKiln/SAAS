@@ -66,6 +66,7 @@ export class EMetallOfferDto {
   @ApiPropertyOptional() @IsOptional() @IsString() warehouseName?: string;
   @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) unitPricePerKg?: number;
   @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) stockKg?: number;
+  @ApiPropertyOptional({ enum: ['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN'] }) @IsOptional() @IsIn(['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN']) stockConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
   @ApiPropertyOptional({ enum: ['EXACT', 'ANALOGUE', 'INCOMPATIBLE'] }) @IsOptional() @IsIn(['EXACT', 'ANALOGUE', 'INCOMPATIBLE']) technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
   @ApiPropertyOptional() @IsOptional() @IsBoolean() analogueApproved?: boolean;
   @ApiPropertyOptional({ minimum: 0, nullable: true }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) freightPerTrip?: number | null;
