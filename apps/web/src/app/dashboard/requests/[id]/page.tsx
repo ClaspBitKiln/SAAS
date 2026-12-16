@@ -17,6 +17,11 @@ interface Offer {
   inStock?: boolean;
   isAnalogue?: boolean;
   matchedLineIndex?: number;
+  warehouseId?: string;
+  warehouseName?: string;
+  stockKg?: number;
+  unitPricePerKg?: number;
+  technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
 }
 
 interface RequestLine {
@@ -77,6 +82,7 @@ interface RequestDetail {
       reason: string;
       offerSnapshot?: Offer;
       analogueApproved?: boolean;
+      allocations?: Array<{ offerIndex: number; quantityKg: number; offerSnapshot?: Offer; analogueApproved?: boolean }>;
     }>;
   } | null;
 }
