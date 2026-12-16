@@ -12,6 +12,7 @@ import { EMetallIntegrationService } from '../../../e-metall/application/service
 import { CreateTaskCommand } from '../../../tasks/application/commands/task.commands';
 import { TaskTypeEnum } from '../../../tasks/domain/value-objects/task-enums';
 import { Request } from '../../domain/entities/request.entity';
+import { LandedCostOptimizer, LandedCostOffer } from '../../domain/services/landed-cost-optimizer';
 import { REQUEST_REPOSITORY, RequestRepository } from '../../domain/repositories/request.repository';
 import {
   CreateRequestCommand,
@@ -23,6 +24,77 @@ import {
   SearchRequestCommand,
   UpdateRequestCommand,
 } from '../commands/request.commands';
+
+
+function quantityInKg(quantity: string | null, unit: string | null): number | null {
+  if (!quantity || !unit) return null;
+  const parsed = Number(quantity.trim().replace(/\\s/g, '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  const normalized = unit.trim().toLowerCase().replace(/\\./g, '');
+  if (['кг', 'kg', 'kgs'].includes(normalized)) return parsed;
+  if (['т', 'тн', 'тонна', 'тонны', 'тонн', 't', 'ton', 'tons'].includes(normalized)) return parsed * 1000;
+  return null;
+}
+
+function buildLandedCostResult(request: Request, offers: Array<Record<string, unknown>>) {
+  const lines = request.lines.map((line) => ({
+    lineId: line.id,
+    quantityKg: quantityInKg(line.quantity, line.unit),
+  }));
+  if (lines.some((line) => line.quantityKg === null)) {
+    return { status: 'INSUFFICIENT_DATA', reason: 'Для расчёта нужны количество и единица измерения кг/т по каждой позиции.', scenarios: [] };
+  }
+
+  const structuredOffers: LandedCostOffer[] = offers.flatMap((offer) => {
+    const index = offer.matchedLineIndex;
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= lines.length) return [];
+    if (
+      typeof offer.id !== 'string' ||
+      typeof offer.supplierName !== 'string' ||
+      typeof offer.warehouseId !== 'string' ||
+      typeof offer.warehouseName !== 'string' ||
+      typeof offer.unitPricePerKg !== 'number' ||
+      typeof offer.stockKg !== 'number' ||
+      typeof offer.truckCapacityKg !== 'number' ||
+      !['EXACT', 'ANALOGUE', 'INCOMPATIBLE'].includes(String(offer.technicalMatch))
+    ) return [];
+    const freightPerTrip = typeof offer.freightPerTrip === 'number' ? offer.freightPerTrip : null;
+    const handlingCost = typeof offer.handlingCost === 'number' ? offer.handlingCost : null;
+    const confidence = (value: unknown, cost: number | null): LandedCostOffer['freightConfidence'] =>
+      ['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN'].includes(String(value))
+        ? value as LandedCostOffer['freightConfidence']
+        : cost === null ? 'UNKNOWN' : 'PARTIAL';
+    return [{
+      id: offer.id,
+      lineId: lines[index].lineId,
+      supplierName: offer.supplierName,
+      warehouseId: offer.warehouseId,
+      warehouseName: offer.warehouseName,
+      unitPricePerKg: offer.unitPricePerKg,
+      stockKg: offer.stockKg,
+      technicalMatch: offer.technicalMatch as LandedCostOffer['technicalMatch'],
+      analogueApproved: offer.analogueApproved === true,
+      freightPerTrip,
+      freightConfidence: confidence(offer.freightConfidence, freightPerTrip),
+      truckCapacityKg: offer.truckCapacityKg,
+      handlingCost,
+      handlingConfidence: confidence(offer.handlingConfidence, handlingCost),
+    }];
+  });
+
+  if (structuredOffers.length === 0) {
+    return { status: 'INSUFFICIENT_DATA', reason: 'Нужны склад, цена за кг, запас в кг и грузоподъёмность машины.', scenarios: [] };
+  }
+  const scenarios = new LandedCostOptimizer().optimize(
+    lines.map((line) => ({ lineId: line.lineId, quantityKg: line.quantityKg as number })),
+    structuredOffers,
+  );
+  return {
+    status: scenarios.length ? 'READY' : 'NO_COMPLETE_MATCH',
+    reason: scenarios.length ? undefined : 'Нет полного технически подходящего предложения с достаточным запасом.',
+    scenarios,
+  };
+}
 
 @CommandHandler(CreateRequestCommand)
 export class CreateRequestHandler implements ICommandHandler<CreateRequestCommand> {
@@ -232,7 +304,17 @@ export class SearchRequestHandler implements ICommandHandler<SearchRequestComman
       rawLine: l.rawLine ?? undefined,
     }));
     const result = await this.eMetall.search({ lines });
-    request.applySearchResult({ status: result.status, offers: result.offers, jobId: result.jobId ?? null });
+    const offers = Array.isArray(result.offers) ? result.offers : [];
+    const landedCost = buildLandedCostResult(
+      request,
+      offers as unknown as Array<Record<string, unknown>>,
+    );
+    request.applySearchResult({
+      status: result.status,
+      offers,
+      jobId: result.jobId ?? null,
+      landedCost,
+    });
     await this.requestRepo.save(request);
     request.pullEvents().forEach((e) => this.eventBus.publish(e));
   }
