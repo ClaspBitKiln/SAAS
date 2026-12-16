@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsOptional, IsString, IsUUID, Length, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, IsUUID, Length, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class EMetallFilterRequestDto {
@@ -52,7 +52,7 @@ export class EMetallSearchRequestDto {
 }
 
 export class EMetallOfferDto {
-  @ApiPropertyOptional() id?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() id?: string;
   @ApiProperty() supplierName!: string;
   @ApiPropertyOptional() region?: string;
   @ApiPropertyOptional() price?: number;
@@ -62,17 +62,17 @@ export class EMetallOfferDto {
   @ApiPropertyOptional() isAnalogue?: boolean;
   @ApiPropertyOptional() matchedLineIndex?: number;
   // Structured stock and logistics facts are optional; missing values stay unknown.
-  @ApiPropertyOptional() warehouseId?: string;
-  @ApiPropertyOptional() warehouseName?: string;
-  @ApiPropertyOptional() unitPricePerKg?: number;
-  @ApiPropertyOptional() stockKg?: number;
-  @ApiPropertyOptional() technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
-  @ApiPropertyOptional() analogueApproved?: boolean;
-  @ApiPropertyOptional() freightPerTrip?: number | null;
-  @ApiPropertyOptional() freightConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
-  @ApiPropertyOptional() truckCapacityKg?: number;
-  @ApiPropertyOptional() handlingCost?: number | null;
-  @ApiPropertyOptional() handlingConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
+  @ApiPropertyOptional() @IsOptional() @IsString() warehouseId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() warehouseName?: string;
+  @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) unitPricePerKg?: number;
+  @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) stockKg?: number;
+  @ApiPropertyOptional({ enum: ['EXACT', 'ANALOGUE', 'INCOMPATIBLE'] }) @IsOptional() @IsIn(['EXACT', 'ANALOGUE', 'INCOMPATIBLE']) technicalMatch?: 'EXACT' | 'ANALOGUE' | 'INCOMPATIBLE';
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() analogueApproved?: boolean;
+  @ApiPropertyOptional({ minimum: 0, nullable: true }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) freightPerTrip?: number | null;
+  @ApiPropertyOptional({ enum: ['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN'] }) @IsOptional() @IsIn(['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN']) freightConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
+  @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) truckCapacityKg?: number;
+  @ApiPropertyOptional({ minimum: 0, nullable: true }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) handlingCost?: number | null;
+  @ApiPropertyOptional({ enum: ['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN'] }) @IsOptional() @IsIn(['CONFIRMED', 'ESTIMATED', 'PARTIAL', 'UNKNOWN']) handlingConfidence?: 'CONFIRMED' | 'ESTIMATED' | 'PARTIAL' | 'UNKNOWN';
 }
 
 export class EMetallSearchResultDto {
