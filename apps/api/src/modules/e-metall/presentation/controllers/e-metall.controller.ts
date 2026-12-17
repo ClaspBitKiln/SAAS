@@ -18,6 +18,7 @@ import {
   EMetallStatusDto,
   EMetallWebhookPayloadDto,
 } from '../../application/dto/e-metall.dto';
+import { Metal100BuyerRequestParseDto } from '../../application/dto/metal100-buyer-request.dto';
 import { EMetallIntegrationService } from '../../application/services/e-metall-integration.service';
 import { loadEMetallConfig } from '../../infrastructure/e-metall.config';
 
@@ -52,6 +53,22 @@ export class EMetallController {
   @ApiOkResponse({ type: EMetallSearchResultDto })
   search(@Body() dto: EMetallSearchRequestDto): Promise<EMetallSearchResultDto> {
     return this.integration.search(dto);
+  }
+
+  @Post('jobs/parse-metal100-request')
+  @ApiBearerAuth()
+  @ApiOkResponse({
+    schema: {
+      properties: {
+        source: { type: 'string', example: 'METAL100' },
+        parserVersion: { type: 'string' },
+        reviewRequired: { type: 'boolean' },
+        lines: { type: 'array', items: { type: 'object' } },
+      },
+    },
+  })
+  parseMetal100BuyerRequest(@Body() dto: Metal100BuyerRequestParseDto) {
+    return this.integration.parseMetal100BuyerRequest(dto);
   }
 
   @Public()

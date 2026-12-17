@@ -18,6 +18,16 @@ function round(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+function quantityInKg(quantity: string | null, unit: string | null): number | null {
+  if (!quantity || !unit) return null;
+  const parsed = Number(quantity.trim().replace(/\s/g, '').replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  const normalized = unit.trim().toLowerCase().replace(/\./g, '');
+  if (['кг', 'kg', 'kgs'].includes(normalized)) return parsed;
+  if (['т', 'тн', 'тонна', 'тонны', 'тонн', 't', 'ton', 'tons'].includes(normalized)) return parsed * 1000;
+  return null;
+}
+
 export interface QuoteLineInput {
   lineId: string;
   purchaseAmount: number;
@@ -226,7 +236,14 @@ export class Request extends AggregateRoot {
       if (input.lines.length === 0) throw new Error('Request: at least one line required');
       this._lines = input.lines.map((l, i) => RequestLine.create(newId(), i, l));
       this._status = RequestStatus.draft();
-      this._searchResult = null;
+      const selectionHistory = Array.isArray(this._searchResult?.managerSelectionHistory)
+        ? this._searchResult.managerSelectionHistory
+        : Array.isArray(this._searchResult?.managerSelections)
+          ? this._searchResult.managerSelections
+          : [];
+      this._searchResult = selectionHistory.length > 0
+        ? { managerSelections: [], managerSelectionHistory: selectionHistory }
+        : null;
       this.clearQuote();
     }
     this.touch();
@@ -234,10 +251,155 @@ export class Request extends AggregateRoot {
   }
 
   applySearchResult(result: Record<string, unknown>): void {
-    this._searchResult = result;
+    const previousHistory = Array.isArray(this._searchResult?.managerSelectionHistory)
+      ? this._searchResult.managerSelectionHistory
+      : Array.isArray(this._searchResult?.managerSelections)
+        ? this._searchResult.managerSelections
+        : [];
+    this._searchResult = {
+      ...result,
+      managerSelections: [],
+      managerSelectionHistory: previousHistory,
+    };
     this._status = RequestStatus.searched();
     this.touch();
     this.addEvent(makeRequestEvent('request.searched', this, {}));
+  }
+
+  recordSupplierSelection(input: {
+    lineId: string;
+    offerIndex: number;
+    reason: string;
+    comment?: string | null;
+    approveAnalogue?: boolean;
+    selectedByUserId: string;
+    selectedAt: Date;
+    allocations?: Array<{ offerIndex: number; quantityKg: number }>;
+  }): void {
+    const line = this._lines.find((item) => item.id === input.lineId);
+    if (!line) throw new Error('Request selection: request line not found');
+    if (!Number.isInteger(input.offerIndex) || input.offerIndex < 0) {
+      throw new Error('Request selection: offer index is invalid');
+    }
+    const reason = input.reason.trim();
+    const allowedReasons = [
+      'price',
+      'availability',
+      'delivery',
+      'lead_time',
+      'payment_terms',
+      'supplier_reliability',
+      'technical_fit',
+      'other',
+    ];
+    if (!allowedReasons.includes(reason)) {
+      throw new Error('Request selection: reason is invalid');
+    }
+    const comment = input.comment?.trim() || null;
+    if (comment && comment.length > 1000) {
+      throw new Error('Request selection: comment must be at most 1000 chars');
+    }
+    if (!input.selectedByUserId.trim()) {
+      throw new Error('Request selection: manager identity is required');
+    }
+    if (Number.isNaN(input.selectedAt.getTime())) {
+      throw new Error('Request selection: selection date is invalid');
+    }
+
+    const current = this._searchResult ?? {};
+    const offers = Array.isArray(current.offers) ? current.offers : [];
+    const isSplit = Array.isArray(input.allocations) && input.allocations.length > 0;
+    const requestedQuantityKg = isSplit ? quantityInKg(line.quantity, line.unit) : null;
+    if (isSplit && requestedQuantityKg === null) {
+      throw new Error('Request selection: split allocation requires a request quantity in kg or tonnes');
+    }
+    const allocationInputs = isSplit
+      ? input.allocations!
+      : [{ offerIndex: input.offerIndex, quantityKg: 0 }];
+    if (isSplit && new Set(allocationInputs.map((item) => item.offerIndex)).size !== allocationInputs.length) {
+      throw new Error('Request selection: duplicate offer in split allocation');
+    }
+
+    let allocatedQuantityKg = 0;
+    const allocationSnapshots = allocationInputs.map((allocation) => {
+      if (!Number.isInteger(allocation.offerIndex) || allocation.offerIndex < 0 || allocation.offerIndex >= offers.length) {
+        throw new Error('Request selection: selected offer does not exist in current search results');
+      }
+      if (isSplit && (!Number.isFinite(allocation.quantityKg) || allocation.quantityKg <= 0)) {
+        throw new Error('Request selection: allocated quantity must be positive');
+      }
+      const offer = offers[allocation.offerIndex];
+      if (!offer || typeof offer !== 'object' || Array.isArray(offer)) {
+        throw new Error('Request selection: selected offer is invalid');
+      }
+      const offerRecord = offer as Record<string, unknown>;
+      if (offerRecord.isAnalogue === true && input.approveAnalogue !== true) {
+        throw new Error('Request selection: analogue requires explicit manager approval');
+      }
+      const matchedLineIndex = offerRecord.matchedLineIndex;
+      if (typeof matchedLineIndex !== 'number' && this._lines.length > 1) {
+        throw new Error('Request selection: offer cannot be safely assigned to a line');
+      }
+      if (typeof matchedLineIndex === 'number' && matchedLineIndex !== line.sortOrder) {
+        throw new Error('Request selection: offer belongs to another request line');
+      }
+      if (isSplit) {
+        if (offerRecord.stockConfidence !== 'CONFIRMED' || typeof offerRecord.stockKg !== 'number' || !Number.isFinite(offerRecord.stockKg)) {
+          throw new Error('Request selection: split allocation requires confirmed stock quantity in kg');
+        }
+        if (allocation.quantityKg > offerRecord.stockKg) {
+          throw new Error('Request selection: allocated quantity exceeds supplier stock');
+        }
+        allocatedQuantityKg += allocation.quantityKg;
+      }
+      return {
+        offerIndex: allocation.offerIndex,
+        quantityKg: isSplit ? allocation.quantityKg : undefined,
+        offerSnapshot: offer,
+        analogueApproved: offerRecord.isAnalogue === true ? input.approveAnalogue === true : false,
+      };
+    });
+    if (isSplit && Math.abs(allocatedQuantityKg - (requestedQuantityKg as number)) > 0.000001) {
+      throw new Error('Request selection: split quantities must equal the full request line quantity');
+    }
+    const primaryAllocation = allocationSnapshots[0];
+    const primaryOffer = offers[primaryAllocation.offerIndex];
+    const selections = Array.isArray(current.managerSelections)
+      ? current.managerSelections
+      : [];
+    const history = Array.isArray(current.managerSelectionHistory)
+      ? current.managerSelectionHistory
+      : [];
+    const selection = {
+      lineId: input.lineId,
+      offerIndex: primaryAllocation.offerIndex,
+      offerSnapshot: primaryOffer,
+      allocations: isSplit ? allocationSnapshots : undefined,
+      reason,
+      comment,
+      analogueApproved: allocationSnapshots.some((item) => item.analogueApproved),
+      selectedByUserId: input.selectedByUserId,
+      selectedAt: input.selectedAt.toISOString(),
+    };
+    this._searchResult = {
+      ...current,
+      managerSelections: [
+        ...selections.filter((entry) => {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return true;
+          return (entry as Record<string, unknown>).lineId !== input.lineId;
+        }),
+        selection,
+      ],
+      managerSelectionHistory: [...history, selection],
+    };
+    this.touch();
+    this.addEvent(makeRequestEvent('request.supplier_selected', this, {
+      lineId: input.lineId,
+      offerIndex: String(primaryAllocation.offerIndex),
+      allocationCount: String(allocationSnapshots.length),
+      reason,
+      selectedByUserId: input.selectedByUserId,
+    }));
   }
 
   prepareQuote(input: {

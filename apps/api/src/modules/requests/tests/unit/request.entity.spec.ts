@@ -51,6 +51,192 @@ describe('Request entity', () => {
     expect(request.status).toBe(RequestStatusEnum.SEARCHED);
   });
 
+  it('records a manager supplier choice with a reason against the selected request line', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [
+        { supplierName: 'Поставщик А', price: 78000, matchedLineIndex: 0 },
+        { supplierName: 'Поставщик Б', price: 75500, matchedLineIndex: 0 },
+      ],
+    });
+
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 1,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+    });
+
+    const selections = request.searchResult?.managerSelections as Array<Record<string, unknown>>;
+    expect(selections).toHaveLength(1);
+    expect(selections[0]).toMatchObject({
+      lineId,
+      offerIndex: 1,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: '2026-12-14T09:00:00.000Z',
+      offerSnapshot: { supplierName: 'Поставщик Б', price: 75500 },
+    });
+    expect(request.pullEvents().some((event) => event.eventName === 'request.supplier_selected')).toBe(true);
+  });
+
+  it('records a split manager selection across offers with confirmed stock', () => {
+    const request = Request.create({
+      tenantId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      organizationId: '019f21bd-fa86-79a2-beb6-f2f3c74371d8',
+      source: RequestSourceEnum.MANUAL,
+      lines: [{ rawLine: 'Труба 10 т', quantity: '10', unit: 'т' }],
+    });
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [
+        { supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 6000, stockConfidence: 'CONFIRMED' },
+        { supplierName: 'Поставщик Б', matchedLineIndex: 0, stockKg: 5000, stockConfidence: 'CONFIRMED' },
+      ],
+    });
+
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      allocations: [
+        { offerIndex: 0, quantityKg: 6000 },
+        { offerIndex: 1, quantityKg: 4000 },
+      ],
+      reason: 'availability',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-16T09:00:00.000Z'),
+    });
+
+    const selections = request.searchResult?.managerSelections as Array<Record<string, unknown>>;
+    expect(selections[0].allocations).toMatchObject([
+      { offerIndex: 0, quantityKg: 6000, offerSnapshot: { supplierName: 'Поставщик А' } },
+      { offerIndex: 1, quantityKg: 4000, offerSnapshot: { supplierName: 'Поставщик Б' } },
+    ]);
+  });
+
+  it('rejects split quantities that do not cover the full request line', () => {
+    const request = Request.create({
+      tenantId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      organizationId: '019f21bd-fa86-79a2-beb6-f2f3c74371d8',
+      source: RequestSourceEnum.MANUAL,
+      lines: [{ rawLine: 'Труба 10 т', quantity: '10', unit: 'т' }],
+    });
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0, stockKg: 10000, stockConfidence: 'CONFIRMED' }],
+    });
+
+    expect(() => request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      allocations: [{ offerIndex: 0, quantityKg: 9000 }],
+      reason: 'availability',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-16T09:00:00.000Z'),
+    })).toThrow('must equal the full request line quantity');
+  });
+
+  it('rejects a manager selection when the offer belongs to another request line', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик Б', matchedLineIndex: 4 }],
+    });
+
+    expect(() =>
+      request.recordSupplierSelection({
+        lineId,
+        offerIndex: 0,
+        reason: 'price',
+        selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+        selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+      }),
+    ).toThrow('belongs to another request line');
+  });
+
+  it('requires explicit manager approval before selecting an analogue offer', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик-аналог', isAnalogue: true, matchedLineIndex: 0 }],
+    });
+
+    expect(() =>
+      request.recordSupplierSelection({
+        lineId,
+        offerIndex: 0,
+        reason: 'price',
+        selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+        selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+      }),
+    ).toThrow('analogue requires explicit manager approval');
+
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      reason: 'price',
+      approveAnalogue: true,
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:01:00.000Z'),
+    });
+    const selections = request.searchResult?.managerSelections as Array<Record<string, unknown>>;
+    expect(selections[0].analogueApproved).toBe(true);
+  });
+
+  it('retains the selection audit history when new supplier search results arrive', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0 }],
+    });
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      reason: 'availability',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+    });
+
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик Б', matchedLineIndex: 0 }],
+    });
+
+    expect(request.searchResult?.managerSelections).toEqual([]);
+    expect(request.searchResult?.managerSelectionHistory).toHaveLength(1);
+  });
+
+  it('preserves manager selection history when request lines are edited', () => {
+    const request = makeRequest();
+    const lineId = request.lines[0].id;
+    request.applySearchResult({
+      status: 'OK',
+      offers: [{ supplierName: 'Поставщик А', matchedLineIndex: 0 }],
+    });
+    request.recordSupplierSelection({
+      lineId,
+      offerIndex: 0,
+      reason: 'price',
+      selectedByUserId: '019f21bd-fa4e-786c-a1d5-9963d27fde55',
+      selectedAt: new Date('2026-12-14T09:00:00.000Z'),
+    });
+
+    request.updateDetails({
+      lines: [{ rawLine: 'Лист 10мм 09Г2С', steelGrade: '09Г2С', thickness: '10' }],
+    });
+
+    expect(request.searchResult?.managerSelections).toEqual([]);
+    expect(request.searchResult?.managerSelectionHistory).toHaveLength(1);
+  });
+
   it('calculates profit and margin when quote is prepared', () => {
     const request = makeRequest();
     request.prepareQuote({
