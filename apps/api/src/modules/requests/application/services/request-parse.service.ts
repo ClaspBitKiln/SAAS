@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import { PDFParse } from 'pdf-parse';
 import { EMetallIntegrationService } from '../../../e-metall/application/services/e-metall-integration.service';
 import { EMetallParsedLineDto } from '../../../e-metall/application/dto/e-metall.dto';
 import { ParsedRequestLineDto, PriceImportLineDto, RequestLineDto } from '../dto/request.dto';
+import { AiRfqParserService } from './ai-rfq-parser.service';
 
 const PRODUCT_TYPES: Array<[RegExp, string]> = [
   [/(?<![А-Яа-яЁё])лист(?:ы|овой|овая)?(?![А-Яа-яЁё])/iu, 'Лист'],
@@ -29,11 +30,22 @@ const UNIT_ALIASES: Array<[RegExp, string]> = [
 
 @Injectable()
 export class RequestParseService {
-  constructor(private readonly eMetall: EMetallIntegrationService) {}
+  constructor(
+    private readonly eMetall: EMetallIntegrationService,
+    @Optional() private readonly aiParser?: AiRfqParserService,
+  ) {}
 
   async parseRawText(
     rawText: string,
-  ): Promise<{ lines: ParsedRequestLineDto[]; parser: 'e-metall' | 'built-in' }> {
+  ): Promise<{ lines: ParsedRequestLineDto[]; parser: 'ai' | 'e-metall' | 'built-in' }> {
+    if (this.aiParser) {
+      try {
+        const aiLines = await this.aiParser.parse(rawText);
+        if (aiLines?.length) return { lines: aiLines, parser: 'ai' };
+      } catch {
+        // AI is an enhancement, not a single point of failure; continue with existing parsers.
+      }
+    }
     const result = await this.eMetall.parse({ rawText });
     if (result.status === 'OK' && result.lines.length > 0) {
       return {
@@ -53,7 +65,7 @@ export class RequestParseService {
     fileName: string,
   ): Promise<{
     lines: ParsedRequestLineDto[];
-    parser: 'e-metall' | 'built-in';
+    parser: 'ai' | 'e-metall' | 'built-in';
     sourceText: string;
     sourceFileName: string;
   }> {

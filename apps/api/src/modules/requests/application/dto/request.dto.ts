@@ -222,7 +222,7 @@ export class RequestResponseDto {
 
 export class ParseRequestResponseDto {
   @ApiProperty({ type: [ParsedRequestLineDto] }) lines!: ParsedRequestLineDto[];
-  @ApiProperty() parser!: 'e-metall' | 'built-in';
+  @ApiProperty() parser!: 'ai' | 'e-metall' | 'built-in';
   @ApiPropertyOptional() sourceText?: string;
   @ApiPropertyOptional() sourceFileName?: string;
 }
