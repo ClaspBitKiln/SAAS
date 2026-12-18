@@ -1,3 +1,29 @@
+# MVP execution status — 2026-12-14
+
+This block supersedes stale dates/status claims below when they conflict. `main` was checked against GitHub on 2026-12-14; current HEAD is `d4309bcde2f21abdb4826d025a6cb1bfa692b19d` (2026-10-21).
+
+## Verified state
+
+- The request-to-quote Golden Path is documented as implemented: intake/review → deterministic XLSX/CSV pricing → PDF proposal → email send tracking/delivery path → follow-up → outcome → timeline. Main CI at HEAD: `build-test` and `web-build` succeeded; `repair` was skipped.
+- Deterministic pricing import and reviewed file/text intake are documented as merged. This does **not** prove that live E-Metall catalogue search or production data quality is complete.
+- The production website-to-SaaS intake is **not merged**. Issue #41 and draft PR #42 track the Magic Metal website gateway. PR #42 checks passed on its current head, but its branch is 20 commits ahead and 9 behind main. Review found a race in marker-based idempotency: concurrent retries can both pass the lookup and create duplicate requests. A review note was posted to PR #42. Do not merge until the branch is updated from main, idempotency is made atomic, and CI passes again.
+- PR #43 is a major NestJS 10 → 12 upgrade. It is not required for MVP and must not be merged as part of this delivery slice.
+- The A6 real-manager pilot remains unproven in repository evidence. No new modules should be started before the production path is verified with a real manager.
+
+## Active MVP execution order
+
+1. **Close the website lead intake gap**: finish PR #42 safely (rebase/update from main; atomic deduplication keyed by organization + source + externalLeadId; concurrent retry integration test; CI green). Keep inbound requests in `DRAFT`; no automatic customer email.
+2. **Configure production integration secrets** outside Git: matching `SITE_INGEST_TOKEN` / `SAAS_SITE_INGEST_TOKEN`, and the correct stable organization UUID on both sides. Never put secrets in repo, issue, or chat.
+3. **Run production smoke with a controlled test lead**: confirm one request appears in the correct organization, duplicate retry returns the same request, source payload is retained, and no customer-facing message is sent.
+4. **Complete A6 pilot**: one real manager completes the request → price → PDF → send → follow-up → outcome path without help; record elapsed time and the three feedback answers in Obsidian.
+5. Only after these gates, decide whether the next increment is live E-Metall search/coverage or a narrowly scoped CRM improvement. Do not start telephony, messengers, broad AI, billing, or broad CRM import now.
+
+## Scope guard
+
+For the first metal-procurement workflow, keep product matching and pricing deterministic and human-reviewable. Prioritize seamless and ERW pipe categories as previously narrowed. Do not claim a supplier price, stock, grade, standard, or technical property unless supported by source data and visible provenance.
+
+---
+
 # NEXT — единственный источник истины
 
 Читают: Cursor (исполнение) + Claude (руководство). Доказательства → `docs/EVIDENCE/`. Стратегия → `docs/DECISIONS.md`.
